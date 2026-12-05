@@ -1,9 +1,12 @@
 name: Market data
 
-# Every weekday at 16:30 IST.
+# Weekdays after the close: 19:15 IST, with a second attempt at 21:45 IST in case GitHub delays or
+# drops the first (scheduled runs are best-effort) or Yahoo is late. A run refuses to publish data
+# older than the latest session (see build_snapshot.py), so a stale run never overwrites a good one.
 on:
   schedule:
-    - cron: "0 11 * * 1-5"
+    - cron: "45 13 * * 1-5"
+    - cron: "15 16 * * 1-5"
   workflow_dispatch:
     inputs:
       refresh:

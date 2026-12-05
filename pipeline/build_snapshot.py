@@ -173,6 +173,10 @@ def etf_kind(underlying: str, name: str) -> str:
     return "Other ETF"
 
 
+# Date of the newest BSE bhavcopy found; it is the reference for "the latest trading session".
+LATEST_SESSION: dt.date | None = None
+
+
 def load_bse_bhavcopy(today: dt.date | None = None) -> list[dict]:
     """Rows of BSE's most recent daily bhavcopy (every scrip that traded), looking back up to 10 days."""
     import csv
@@ -189,6 +193,8 @@ def load_bse_bhavcopy(today: dt.date | None = None) -> list[dict]:
         rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8", "replace"))))
         if rows and "ISIN" in rows[0]:
             log.info("BSE bhavcopy for %s: %d rows", d, len(rows))
+            global LATEST_SESSION
+            LATEST_SESSION = d
             return rows
     log.warning("No BSE bhavcopy found in the last 10 days; continuing with NSE only")
     return []
@@ -547,6 +553,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--holding-budget-minutes", type=float, default=45)
     ap.add_argument("--universe", choices=["all", "nifty500"], default="all")
     ap.add_argument("--limit", type=int, default=0, help="only the first N symbols (testing)")
+    ap.add_argument("--wait-minutes", type=int, default=45, help="how long to wait for Yahoo to carry the latest session")
+    ap.add_argument("--allow-stale", action="store_true", help="publish even if the data is older than the latest session")
     ap.add_argument("--no-bse", action="store_true", help="NSE only")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -563,7 +571,23 @@ def main(argv: list[str] | None = None) -> int:
         universe = {s: universe[s] for s in symbols}
     log.info("universe: %d stocks", len(symbols))
 
-    bench = {name: df for name, t in BENCHMARKS.items() for df in [fetch_prices([t]).get(t)] if df is not None}
+    if LATEST_SESSION is None:
+        load_bse_bhavcopy()   # also learns the latest trading session (the universe may skip BSE)
+    expected = LATEST_SESSION
+    log.info("latest trading session per BSE bhavcopy: %s", expected)
+
+    def fetch_bench() -> dict:
+        return {name: df for name, t in BENCHMARKS.items() for df in [fetch_prices([t]).get(t)] if df is not None}
+
+    bench = fetch_bench()
+    # Yahoo can lag behind the exchange; wait for the session's bar instead of publishing yesterday's data.
+    for _ in range(args.wait_minutes // 5):
+        nifty = bench.get("NIFTY 50")
+        if expected is None or (nifty is not None and not nifty.empty and nifty.index[-1].date() >= expected):
+            break
+        log.warning("NIFTY 50 data ends before %s; waiting 5 minutes for Yahoo", expected)
+        time.sleep(300)
+        bench = fetch_bench()
     yahoo = {s: universe[s].get("yahoo", s + ".NS") for s in symbols}
     prices = fetch_prices([yahoo[s] for s in symbols])
     log.info("prices for %d stocks", len(prices))
@@ -598,6 +622,8 @@ def main(argv: list[str] | None = None) -> int:
         write_gz_json(args.holding_cache, holdings)
 
     snapshot = build(universe, memberships, prices, bench, cache, holdings)
+    if expected and snapshot["asOf"] < expected.isoformat() and not args.allow_stale:
+        raise SystemExit(f"Data is as of {snapshot['asOf']} but the latest session is {expected}; not publishing stale data")
     size = write_gz_json(os.path.join(args.out, "snapshot.json.gz"), snapshot)
     meta = {"asOf": snapshot["asOf"], "generatedAt": snapshot["generatedAt"], "stocks": len(snapshot["stocks"]), "bytes": size}
     with open(os.path.join(args.out, "meta.json"), "w") as f:
