@@ -177,6 +177,41 @@ def etf_kind(underlying: str, name: str) -> str:
 LATEST_SESSION: dt.date | None = None
 
 
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def last_complete_day(now: dt.datetime | None = None) -> dt.date:
+    """The newest date whose session has closed: today after 16:00 IST, otherwise yesterday."""
+    now = (now or dt.datetime.now(IST)).astimezone(IST)
+    return now.date() if now.hour >= 16 else now.date() - dt.timedelta(days=1)
+
+
+def session_cutoff(latest_session: dt.date | None, now: dt.datetime | None = None) -> dt.date:
+    """The last day whose bars may be published: the latest finished session, never a day still trading."""
+    done = last_complete_day(now)
+    return min(latest_session, done) if latest_session else done
+
+
+def cap_to(frames: dict[str, pd.DataFrame], cutoff: dt.date) -> dict[str, pd.DataFrame]:
+    """Drops bars dated after `cutoff`, so a run during market hours can't publish a half-finished day as a close."""
+    out = {}
+    for k, df in frames.items():
+        kept = df[[d.date() <= cutoff for d in df.index]]
+        if not kept.empty:
+            out[k] = kept
+    return out
+
+
+def mark_skipped(reason: str) -> int:
+    """Ends the run without publishing and without failing it: later workflow steps check this output."""
+    log.warning("Not publishing: %s", reason)
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if gh_out:
+        with open(gh_out, "a") as f:
+            f.write("published=false\n")
+    return 0
+
+
 def load_bse_bhavcopy(today: dt.date | None = None) -> list[dict]:
     """Rows of BSE's most recent daily bhavcopy (every scrip that traded), looking back up to 10 days."""
     import csv
@@ -574,22 +609,31 @@ def main(argv: list[str] | None = None) -> int:
     if LATEST_SESSION is None:
         load_bse_bhavcopy()   # also learns the latest trading session (the universe may skip BSE)
     expected = LATEST_SESSION
-    log.info("latest trading session per BSE bhavcopy: %s", expected)
+    cutoff = session_cutoff(expected)
+    log.info("latest trading session per BSE bhavcopy: %s; publishing bars up to %s", expected, cutoff)
 
     def fetch_bench() -> dict:
         return {name: df for name, t in BENCHMARKS.items() for df in [fetch_prices([t]).get(t)] if df is not None}
 
-    bench = fetch_bench()
+    def bench_ready(b: dict) -> bool:
+        nifty = b.get("NIFTY 50")
+        return nifty is not None and not nifty.empty and nifty.index[-1].date() >= cutoff
+
+    bench = cap_to(fetch_bench(), cutoff)
     # Yahoo can lag behind the exchange; wait for the session's bar instead of publishing yesterday's data.
     for _ in range(args.wait_minutes // 5):
-        nifty = bench.get("NIFTY 50")
-        if expected is None or (nifty is not None and not nifty.empty and nifty.index[-1].date() >= expected):
+        if bench_ready(bench):
             break
-        log.warning("NIFTY 50 data ends before %s; waiting 5 minutes for Yahoo", expected)
+        log.warning("NIFTY 50 data ends before %s; waiting 5 minutes for Yahoo", cutoff)
         time.sleep(300)
-        bench = fetch_bench()
+        bench = cap_to(fetch_bench(), cutoff)
+    # Still behind: stop now, before the long fundamentals and shareholding steps, and leave the published data alone.
+    if not bench_ready(bench) and not args.allow_stale:
+        nifty = bench.get("NIFTY 50")
+        have = nifty.index[-1].date() if nifty is not None and not nifty.empty else None
+        return mark_skipped(f"Yahoo's data ends {have}, before the latest finished session {cutoff}")
     yahoo = {s: universe[s].get("yahoo", s + ".NS") for s in symbols}
-    prices = fetch_prices([yahoo[s] for s in symbols])
+    prices = cap_to(fetch_prices([yahoo[s] for s in symbols]), cutoff)
     log.info("prices for %d stocks", len(prices))
     if len(prices) < max(10, len(symbols) // 3):
         raise SystemExit(f"Too few prices downloaded ({len(prices)}); not publishing")
@@ -622,8 +666,8 @@ def main(argv: list[str] | None = None) -> int:
         write_gz_json(args.holding_cache, holdings)
 
     snapshot = build(universe, memberships, prices, bench, cache, holdings)
-    if expected and snapshot["asOf"] < expected.isoformat() and not args.allow_stale:
-        raise SystemExit(f"Data is as of {snapshot['asOf']} but the latest session is {expected}; not publishing stale data")
+    if snapshot["asOf"] < cutoff.isoformat() and not args.allow_stale:
+        return mark_skipped(f"data is as of {snapshot['asOf']} but the latest finished session is {cutoff}")
     size = write_gz_json(os.path.join(args.out, "snapshot.json.gz"), snapshot)
     meta = {"asOf": snapshot["asOf"], "generatedAt": snapshot["generatedAt"], "stocks": len(snapshot["stocks"]), "bytes": size}
     with open(os.path.join(args.out, "meta.json"), "w") as f:

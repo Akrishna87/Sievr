@@ -46,6 +46,7 @@ jobs:
           gh release download data-latest -p fundamentals.json.gz -D pipeline/cache || echo "No fundamentals cache yet; this run fetches everything it can."
           gh release download data-latest -p shareholding.json.gz -D pipeline/cache || echo "No shareholding cache yet."
       - name: Build the snapshot
+        id: build
         working-directory: pipeline
         run: |
           python build_snapshot.py --out out --cache cache/fundamentals.json.gz \
@@ -54,22 +55,25 @@ jobs:
             --limit "${{ inputs.limit || '0' }}" \
             --budget-minutes 200 \
             --holding-cache cache/shareholding.json.gz --holding-budget-minutes 45
-      - uses: actions/setup-java@v4
+      - if: steps.build.outputs.published != 'false'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - if: steps.build.outputs.published != 'false'
+        uses: gradle/actions/setup-gradle@v4
       - name: Check the snapshot loads in the app's engine
+        if: steps.build.outputs.published != 'false'
         run: ./gradlew --no-daemon -q :core:checkSnapshot -Psnapshot=$PWD/pipeline/out/snapshot.json.gz -PminStocks=${{ (inputs.limit && inputs.limit != '0') && '10' || '300' }}
       # Test runs (a stock limit) keep their result as a run artifact instead of replacing the app's data.
       - name: Keep a test run's snapshot
-        if: inputs.limit && inputs.limit != '0'
+        if: steps.build.outputs.published != 'false' && inputs.limit && inputs.limit != '0'
         uses: actions/upload-artifact@v4
         with:
           name: test-snapshot
           path: pipeline/out
       - name: Publish to the "data-latest" release
-        if: ${{ !inputs.limit || inputs.limit == '0' }}
+        if: ${{ steps.build.outputs.published != 'false' && (!inputs.limit || inputs.limit == '0') }}
         run: |
           if ! gh release view data-latest >/dev/null 2>&1; then
             gh release create data-latest --prerelease --title "Market data" \
