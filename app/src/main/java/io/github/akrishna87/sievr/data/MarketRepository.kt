@@ -5,7 +5,11 @@ import io.github.akrishna87.sievr.BuildConfig
 import io.github.akrishna87.sievr.core.metrics.Enricher
 import io.github.akrishna87.sievr.core.model.Market
 import io.github.akrishna87.sievr.core.model.SnapshotIO
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +43,11 @@ class MarketRepository(private val context: Context) {
     private val file = File(context.filesDir, "snapshot.json.gz")
     private val prefs = context.getSharedPreferences("market", Context.MODE_PRIVATE)
     private val mutex = Mutex()
+    /**
+     * Downloads run here, not in the caller's scope, so leaving the screen, switching apps or rotating the phone
+     * mid-download doesn't cancel it (a cancelled download used to show up as "couldn't be read").
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<MarketState>(MarketState.Loading)
     val state: StateFlow<MarketState> = _state.asStateFlow()
 
@@ -58,7 +67,9 @@ class MarketRepository(private val context: Context) {
      * Downloads the latest snapshot if it is newer than the one on disk.
      * Returns true when new data was loaded.
      */
-    suspend fun refresh(force: Boolean): Boolean = mutex.withLock {
+    suspend fun refresh(force: Boolean): Boolean = scope.async { download(force) }.await()
+
+    private suspend fun download(force: Boolean): Boolean = mutex.withLock {
         setRefreshing(true)
         try {
             // Release assets are replaced in place, so bypass any cached redirect or asset response.
@@ -94,10 +105,14 @@ class MarketRepository(private val context: Context) {
                 .apply()
             load()
             true
+        } catch (e: CancellationException) {
+            setRefreshing(false)
+            throw e
         } catch (e: Exception) {
             val message = when (e) {
                 is IOException -> "Couldn't reach the market data server. Check your connection."
-                else -> "Market data couldn't be read (${e.javaClass.simpleName})."
+                else -> "The new market data couldn't be read, so you're seeing the last good copy. " +
+                    (e.message?.take(80)?.let { "($it)" } ?: "")
             }
             _state.value = when (val s = _state.value) {
                 is MarketState.Ready -> s.copy(refreshing = false, error = message)
