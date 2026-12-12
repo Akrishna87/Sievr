@@ -456,6 +456,14 @@ def to_inr(currency: str | None) -> float:
     return _fx_cache[currency]
 
 
+class NoCompanyData(Exception):
+    """Yahoo answered without the company's figures: usually it is refusing requests ("Invalid Crumb", 401)."""
+
+
+# Fields any real answer has at least one of; an answer with none of them is treated as a refusal.
+CORE_FIELDS = ("mcap", "eps", "revenue", "bookValue", "shares")
+
+
 def fetch_fundamentals(ticker: str) -> dict | None:
     import yfinance as yf
 
@@ -466,11 +474,15 @@ def fetch_fundamentals(ticker: str) -> dict | None:
     fx = to_inr(info.get("financialCurrency"))
     if math.isnan(fx):
         fx = 1.0
+    fields = info_fields(info, fx)
+    if not any(k in fields for k in CORE_FIELDS):
+        # Never cache this: it would overwrite the good figures from an earlier night.
+        raise NoCompanyData(f"no company figures for {ticker}")
     rec: dict[str, Any] = {
         "name": info.get("longName") or info.get("shortName"),
         "sector": info.get("sector"),
         "industry": info.get("industry"),
-        "f": info_fields(info, fx),
+        "f": fields,
         "fetched": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
     }
     try:
@@ -481,15 +493,43 @@ def fetch_fundamentals(ticker: str) -> dict | None:
     return rec
 
 
+REFUSALS_BEFORE_STOPPING = 25
+
+
+def refresh_priority(entry: dict | None) -> tuple[int, str]:
+    """Sort key: never fetched or empty (wiped by an earlier refusal) first, then by when last fetched or tried."""
+    if not entry or not entry.get("f"):
+        return 0, entry.get("tried", "") if entry else ""
+    return 1, max(entry.get("fetched", ""), entry.get("tried", ""))
+
+
+def with_eps(fin: list[dict]) -> list[dict]:
+    """Fills each year's EPS from net profit / shares when Yahoo's statement has no EPS line (common for Indian stocks)."""
+    out = []
+    for y in fin:
+        if y.get("eps") is None and y.get("netIncome") is not None and (y.get("shares") or 0) > 0:
+            y = {**y, "eps": round(y["netIncome"] / y["shares"], 4)}
+        out.append(y)
+    return out
+
+
 def refresh_fundamentals(symbols: list[str], cache: dict[str, dict], limit: int, budget_s: float,
                          yahoo: dict[str, str] | None = None) -> int:
-    """Re-fetches the `limit` stalest (or missing) entries within `budget_s` seconds."""
-    order = sorted(symbols, key=lambda s: cache.get(s, {}).get("fetched", ""))
+    """
+    Re-fetches the `limit` most needed entries within `budget_s` seconds: missing or empty ones first, then the
+    stalest. A refused request never replaces what's cached, and a run of refusals stops early (Yahoo is blocking).
+    """
+    order = sorted(symbols, key=lambda s: refresh_priority(cache.get(s)))
     started = time.time()
     done = 0
+    refused_in_a_row = 0
     for sym in order[:limit]:
         if time.time() - started > budget_s:
             log.info("fundamentals time budget used up after %d", done)
+            break
+        if refused_in_a_row >= REFUSALS_BEFORE_STOPPING:
+            log.warning("Yahoo refused %d companies in a row; keeping the cached figures and trying again next run",
+                        refused_in_a_row)
             break
         for attempt in range(3):
             try:
@@ -497,6 +537,11 @@ def refresh_fundamentals(symbols: list[str], cache: dict[str, dict], limit: int,
                 if rec:
                     cache[sym] = rec
                 done += 1
+                refused_in_a_row = 0
+                break
+            except NoCompanyData:
+                refused_in_a_row += 1
+                cache.setdefault(sym, {})["tried"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
                 break
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
@@ -540,7 +585,7 @@ def build(universe: dict[str, dict], memberships: dict[str, list[str]], prices: 
             "exchanges": base.get("exchanges", ["NSE"]),
             "bseCode": base.get("bseCode"),
             "f": fund.get("f", {}),
-            "fin": fund.get("fin", []),
+            "fin": with_eps(fund.get("fin", [])),
             "holding": shareholding.summarize((holdings or {}).get(sym, {}).get("quarters", [])),
             **rec,
         }
