@@ -1,5 +1,6 @@
 package io.github.akrishna87.sievr.ui.market
 
+import io.github.akrishna87.sievr.ui.components.swipeTabs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -112,6 +113,8 @@ private fun MarketBody(market: Market) {
         if (st.asset != Asset.FUNDS) emptyList() else fundMovers(mf.data?.schemes.orEmpty(), st)
     }
 
+    // Swiping across the movers list changes its tab.
+    val swipe = Modifier.swipeTabs(st.asset.ordinal, Asset.entries.size) { st.select(Asset.entries[it]) }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -151,14 +154,16 @@ private fun MarketBody(market: Market) {
                         Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                items(fundList, key = { "f" + it.code }) { s -> FundMoverRow(s) { nav.fund(s.code) } }
+                items(fundList, key = { "f" + it.code }) { s ->
+                    Box(swipe) { Column { FundMoverRow(s) { nav.fund(s.code) } } }
+                }
             }
         } else {
             if (moverList.isEmpty()) item {
                 Text("None today.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(moverList, key = { "m" + it.symbol }) { s ->
-                StockRow(s, onClick = { nav.stock(s.symbol) }, trailingMetric = trailingFor(st))
+                Box(swipe) { Column { StockRow(s, onClick = { nav.stock(s.symbol) }, trailingMetric = trailingFor(st)) } }
             }
         }
         item { SectionHeader("Sectors today", action = "All sectors", onAction = { nav.go(Routes.SECTORS) }) }

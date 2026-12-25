@@ -1,5 +1,6 @@
 package io.github.akrishna87.sievr.ui.portfolio
 
+import io.github.akrishna87.sievr.ui.components.swipeTabs
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -262,7 +263,7 @@ private fun ChangesSection(p: FundPortfolio, code: Int, side: Modifier) {
         } catch (e: CancellationException) { throw e } catch (e: Exception) { note = "Couldn't load last month's holdings. Tap to retry." }
     }
     SectionHeader("Changes since ${monthName(before)}")
-    Column(side) {
+    Column(side.fillMaxWidth().swipeTabs(if (asked) kind else 0, if (asked) 4 else 1) { kind = it; all = false }) {
         val c = changes
         OutlinedButton(onClick = { asked = !asked; all = false }) {
             Text(if (asked) "Hide changes" else "Show what was bought and sold")

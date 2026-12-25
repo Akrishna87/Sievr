@@ -1,5 +1,8 @@
 package io.github.akrishna87.sievr.ui.stock
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.akrishna87.sievr.ui.components.swipeTabs
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -120,13 +123,15 @@ private fun StockBody(stock: Stock, market: Market) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
         }
-        when (tab) {
-            0 -> Overview(stock, market)
-            1 -> ValuationTab(stock)
-            2 -> FinancialsTab(stock)
-            3 -> TechnicalsTab(stock, market)
-            4 -> PeersTab(stock, market)
-            5 -> OwnershipTab(stock)
+        Box(Modifier.fillMaxSize().swipeTabs(tab, tabs.size) { tab = it }) {
+            when (tab) {
+                0 -> Overview(stock, market)
+                1 -> ValuationTab(stock)
+                2 -> FinancialsTab(stock)
+                3 -> TechnicalsTab(stock, market)
+                4 -> PeersTab(stock, market)
+                5 -> OwnershipTab(stock)
+            }
         }
     }
 }

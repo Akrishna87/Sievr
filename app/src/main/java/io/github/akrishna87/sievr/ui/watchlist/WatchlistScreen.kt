@@ -1,5 +1,7 @@
 package io.github.akrishna87.sievr.ui.watchlist
 
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.akrishna87.sievr.ui.components.swipeTabs
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,7 +103,7 @@ fun WatchlistScreen() {
                     sortBy?.let { ScreenEngine.sort(s, it, desc) } ?: s
                 }
                 val hScroll = rememberScrollState()
-                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(Modifier.fillMaxSize().swipeTabs(kind, 5) { kind = it }, contentPadding = PaddingValues(bottom = 24.dp)) {
                     if (user.watchlists.size > 1) item {
                         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
                             items(user.watchlists, key = { it.id }) { w ->

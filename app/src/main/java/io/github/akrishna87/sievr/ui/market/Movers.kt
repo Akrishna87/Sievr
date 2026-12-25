@@ -123,16 +123,19 @@ private fun stockSorts(st: MoversState) = listOf("rank" to (if (st.kind == Mover
     "price" to "Price", "mcap" to "Market cap", "volumeRatio" to "Volume vs average", "turnover" to "Value traded", "name" to "Name")
 private val fundSorts = listOf("rank" to "Rank", "chg" to "1D change", "nav" to "NAV", "name" to "Name")
 
+/** Switches tab, dropping a list choice the new tab doesn't have. */
+fun MoversState.select(a: Asset) {
+    asset = a; sort = "rank"; desc = true
+    if (a == Asset.FUNDS && kind !in listOf(Movers.GAINERS, Movers.LOSERS)) kind = Movers.GAINERS
+    if (a != Asset.TRUSTS && kind == Movers.YIELD) kind = Movers.GAINERS
+}
+
 /** The tabs and filters above the list. */
 @Composable
 fun MoversControls(st: MoversState) = Column {
     ScrollableTabRow(selectedTabIndex = st.asset.ordinal, edgePadding = 8.dp) {
         Asset.entries.forEach { a ->
-            Tab(st.asset == a, {
-                st.asset = a; st.sort = "rank"; st.desc = true
-                if (a == Asset.FUNDS && st.kind !in listOf(Movers.GAINERS, Movers.LOSERS)) st.kind = Movers.GAINERS
-                if (a != Asset.TRUSTS && st.kind == Movers.YIELD) st.kind = Movers.GAINERS
-            }, text = { Text(a.label) })
+            Tab(st.asset == a, { st.select(a) }, text = { Text(a.label) })
         }
     }
     val kinds = when (st.asset) {

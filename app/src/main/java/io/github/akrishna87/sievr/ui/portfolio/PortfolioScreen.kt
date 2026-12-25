@@ -1,5 +1,7 @@
 package io.github.akrishna87.sievr.ui.portfolio
 
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.akrishna87.sievr.ui.components.swipeTabs
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -149,7 +151,7 @@ fun PortfolioScreen() {
             }
         })
     }) { padding ->
-        Column(Modifier.padding(padding)) {
+        Column(Modifier.padding(padding).fillMaxSize().swipeTabs(tab, 3) { tab = it }) {
             androidx.compose.material3.TabRow(selectedTabIndex = tab) {
                 androidx.compose.material3.Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Stocks & ETFs") })
                 androidx.compose.material3.Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("REITs & InvITs") })
