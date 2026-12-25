@@ -327,6 +327,22 @@ def mark_skipped(reason: str) -> int:
     return 0
 
 
+def published_as_of() -> dt.date | None:
+    """The session date of the data already on the release page, or None if it can't be read."""
+    repo = os.environ.get("GH_REPO") or "Akrishna87/Sievr"
+    try:
+        meta = json.loads(http_get(f"https://github.com/{repo}/releases/download/data-latest/meta.json?t={int(time.time())}", tries=2))
+        return dt.date.fromisoformat(meta["asOf"])
+    except Exception as e:  # noqa: BLE001
+        log.warning("can't read the published date: %s", e)
+        return None
+
+
+def session_coverage(frames: dict[str, pd.DataFrame], day: dt.date) -> float:
+    """Share of price series that have a bar for `day` or later."""
+    return sum(df.index[-1].date() >= day for df in frames.values()) / max(1, len(frames))
+
+
 def load_bse_bhavcopy(today: dt.date | None = None) -> list[dict]:
     """Rows of BSE's most recent daily bhavcopy (every scrip that traded), looking back up to 10 days."""
     import csv
@@ -751,6 +767,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=0, help="only the first N symbols (testing)")
     ap.add_argument("--wait-minutes", type=int, default=45, help="how long to wait for Yahoo to carry the latest session")
     ap.add_argument("--allow-stale", action="store_true", help="publish even if the data is older than the latest session")
+    ap.add_argument("--skip-if-current", action="store_true",
+                    help="stop at once if the latest session is already published (for the scheduled runs)")
     ap.add_argument("--no-bse", action="store_true", help="NSE only")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -772,6 +790,11 @@ def main(argv: list[str] | None = None) -> int:
     expected = LATEST_SESSION
     cutoff = session_cutoff(expected)
     log.info("latest trading session per BSE bhavcopy: %s; publishing bars up to %s", expected, cutoff)
+
+    if args.skip_if_current:
+        have = published_as_of()
+        if have and have >= cutoff:
+            return mark_skipped(f"{have} is already published")
 
     def fetch_bench() -> dict:
         return {name: df for name, t in BENCHMARKS.items() for df in [fetch_prices([t]).get(t)] if df is not None}
@@ -805,6 +828,10 @@ def main(argv: list[str] | None = None) -> int:
     log.info("prices for %d stocks", len(prices))
     if len(prices) < max(10, len(symbols) // 3):
         raise SystemExit(f"Too few prices downloaded ({len(prices)}); not publishing")
+    # An exchange file that isn't out yet would leave most stocks a day behind: better to try again later.
+    covered = session_coverage(prices, cutoff)
+    if covered < 0.5 and not args.allow_stale:
+        return mark_skipped(f"only {covered:.0%} of stocks have prices for {cutoff}")
 
     cache: dict[str, dict] = {}
     if os.path.exists(args.cache):

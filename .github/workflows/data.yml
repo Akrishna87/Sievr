@@ -1,12 +1,12 @@
 name: Market data
 
-# Weekdays after the close: 19:15 IST, with a second attempt at 21:45 IST in case GitHub delays or
-# drops the first (scheduled runs are best-effort) or Yahoo is late. A run refuses to publish data
-# older than the latest session (see build_snapshot.py), so a stale run never overwrites a good one.
+# GitHub's scheduled runs are best-effort and often start hours late or not at all, so there is one every
+# hour after the close (16:47 IST to 04:47 IST, plus 06:47 and 08:47). Once the latest session is published,
+# the rest stop within a minute. A run never publishes data older than the latest session.
 on:
   schedule:
-    - cron: "45 13 * * 1-5"
-    - cron: "15 16 * * 1-5"
+    - cron: "17 11-23 * * 1-5"
+    - cron: "17 1,3 * * 2-6"
   workflow_dispatch:
     inputs:
       refresh:
@@ -53,7 +53,7 @@ jobs:
             --refresh "${{ inputs.refresh || '600' }}" \
             --universe "${{ inputs.universe || 'all' }}" \
             --limit "${{ inputs.limit || '0' }}" \
-            --budget-minutes 200 \
+            --budget-minutes 200 ${{ github.event_name == 'schedule' && '--skip-if-current' || '' }} \
             --holding-cache cache/shareholding.json.gz --holding-budget-minutes 45
       - if: steps.build.outputs.published != 'false'
         uses: actions/setup-java@v4

@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -78,7 +79,12 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
     val user by app.user.data.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    LaunchedEffect(Unit) { app.market.start() }
+    // Look for new data every time the app comes to the front, not just when it's first opened:
+    // Android keeps it in memory for days. When nothing is new this only reads a tiny info file.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { app.market.start() }
+    }
     LaunchedEffect(Unit) { app.updates.check() }
     val update by app.updates.available.collectAsStateWithLifecycle()
 

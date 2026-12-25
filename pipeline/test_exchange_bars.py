@@ -59,3 +59,10 @@ def test_filled_series_passes_the_cutoff_and_aligns():
     capped = b.cap_to(bench, dt.date(2026, 12, 24))
     assert capped["NIFTY 50"].index[-1].date() == dt.date(2026, 12, 24)
     assert capped["NIFTY 50"]["Close"].iloc[-1] == 25987.65
+
+
+def test_session_coverage():
+    day = dt.date(2026, 12, 24)
+    have = pd.DataFrame({"Close": [1.0]}, index=pd.to_datetime(["2026-12-24"]))
+    behind = pd.DataFrame({"Close": [1.0]}, index=pd.to_datetime(["2026-12-23"]))
+    assert b.session_coverage({"A": have, "B": behind, "C": behind, "D": behind}, day) == 0.25
