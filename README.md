@@ -37,6 +37,9 @@ screeners charge for are calculated on the phone from one end-of-day data file t
 - Tap any fund for its NAV chart, returns, size (AUM), expense ratio, manager, rating, risk and similar funds
 - Asset split, company sizes, sectors and holdings from the latest monthly disclosure, and what was added, removed, increased or reduced since the month before (data: [Capital Friends](https://capitalfriends.in), CC BY 4.0)
 
+**Your data**
+- Back up everything to a file and restore it on a new phone (Settings)
+
 **Looks**
 - App colours (12 skins with a light or strong background tint), light, dark or pure-black theme, text size and font
 

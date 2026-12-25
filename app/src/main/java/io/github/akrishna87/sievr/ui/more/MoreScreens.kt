@@ -345,6 +345,7 @@ fun SettingsScreen() {
             Text("Your data", style = MaterialTheme.typography.titleSmall)
             Text("${user.screens.size} screens, ${user.watchlists.sumOf { it.symbols.size }} watched stocks, ${user.holdings.size} holdings and " +
                 "${user.priceAlerts.size} alerts, stored only on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BackupButtons()
         }
     }
 }
@@ -453,4 +454,76 @@ private fun UpdateItem() {
             else if (!checking) scope.launch { checking = true; updates.check(); checking = false; checked = true }
         },
     )
+}
+
+/** Save everything to a file, or load such a file, e.g. on a new phone. */
+@Composable
+private fun BackupButtons() {
+    val store = SievrApp.instance.user
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<io.github.akrishna87.sievr.data.UserData?>(null) }
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val text = store.backupText()
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
+            }
+            message = if (saved) "Backup saved." else "Couldn't save the backup there. Try another folder."
+        }
+    }
+    val load = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)!!.use { input ->
+                        // A real backup is small; don't read a huge file picked by mistake.
+                        val bytes = input.readNBytesCompat(MAX_BACKUP + 1)
+                        if (bytes.size > MAX_BACKUP) null else bytes.decodeToString()
+                    }
+                }.getOrNull()
+            }
+            val data = text?.let { store.readBackup(it) }
+            if (data == null) message = "That file isn't a Sievr backup." else found = data
+        }
+    }
+    Row {
+        TextButton(onClick = { save.launch("sievr-backup-${java.time.LocalDate.now()}.json") }) { Text("Back up to a file") }
+        TextButton(onClick = { load.launch(arrayOf("*/*")) }) { Text("Restore from a file") }
+    }
+    Text("The file holds your portfolios and watchlists in plain text. Keep it somewhere private, such as your own Drive.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
+    found?.let { d ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { found = null },
+            title = { Text("Restore this backup?") },
+            text = {
+                Text("It has ${d.members.size} people, ${d.holdings.size} stock holdings, ${d.mfHoldings.size} fund holdings, " +
+                    "${d.watchlists.size} watchlists, ${d.screens.size} screens and ${d.priceAlerts.size} alerts.\n\n" +
+                    "Everything now on this phone is replaced.")
+            },
+            confirmButton = { TextButton(onClick = { store.restore(d); found = null; message = "Restored." }) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = { found = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private const val MAX_BACKUP = 5_000_000
+
+/** Up to [limit] bytes (InputStream.readNBytes needs a newer Android than Sievr supports). */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(16_384)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
 }

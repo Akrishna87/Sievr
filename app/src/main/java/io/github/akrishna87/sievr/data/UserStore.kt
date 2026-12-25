@@ -89,6 +89,10 @@ data class UserData(
     val alertsCheckedFor: String = "",
 )
 
+/** A backup file. [app] and [data] have no defaults, so some other JSON file can't pass as an empty backup. */
+@Serializable
+data class Backup(val app: String, val data: UserData, val version: Int = 1)
+
 /** The user's own data, saved as one JSON file on the phone. Nothing leaves the device. */
 class UserStore(context: Context) {
     private val file = File(context.filesDir, "user.json")
@@ -112,6 +116,18 @@ class UserStore(context: Context) {
             }
         }
     }
+
+    // ---- backup
+
+    /** Everything the user has entered, as the text of a backup file. */
+    fun backupText(): String = json.encodeToString(Backup.serializer(), Backup("sievr", data.value))
+
+    /** The data in a backup file, or null if it isn't one. Nothing changes until [restore]. */
+    fun readBackup(text: String): UserData? =
+        runCatching { json.decodeFromString(Backup.serializer(), text) }.getOrNull()?.takeIf { it.app == "sievr" }?.data
+
+    /** Replaces everything on this phone with a backup's data. */
+    fun restore(backup: UserData) = update { backup.copy(acceptedDisclaimer = true, alertsCheckedFor = "") }
 
     // ---- screens
 
