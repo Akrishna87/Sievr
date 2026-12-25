@@ -33,6 +33,9 @@ screeners charge for are calculated on the phone from one end-of-day data file t
 - Voice search (mic) in every search box: stocks, ETFs, mutual funds, metrics and plain-English screens
 - Tick several results to add them at once: watchlists, comparisons (up to four) and portfolio holdings (asked one by one)
 
+**Overlap & exposure**
+- How much your funds overlap, and your total money in each company through shares and funds together
+
 **Fund pages**
 - Tap any fund for its NAV chart, returns, size (AUM), expense ratio, manager, rating, risk and similar funds
 - Asset split, company sizes, sectors and holdings from the latest monthly disclosure, and what was added, removed, increased or reduced since the month before (data: [Capital Friends](https://capitalfriends.in), CC BY 4.0)

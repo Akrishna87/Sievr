@@ -23,7 +23,9 @@ data class FundPortfolio(
     /** The source's id for the scheme, to find it in another month's file. */
     val schemeId: String? = null,
 ) {
-    data class Item(val name: String, val industry: String?, val asset: String?, val weight: Double, val isin: String? = null)
+    data class Item(val name: String, val industry: String?, val asset: String?, val weight: Double, val isin: String? = null,
+        /** Offset by futures (arbitrage), so not a real stake in the company. */
+        val hedged: Boolean = false)
 
     companion object {
         private val ASSET_NAMES = listOf(
@@ -49,6 +51,7 @@ data class FundPortfolio(
                     h.text("asset"),
                     h.number("weight") ?: return@mapNotNull null,
                     h.text("isin"),
+                    h.text("hedged").let { it == "true" || it == "1" },
                 )
             }.sortedByDescending { it.weight }
             // A fund of funds lists only the funds; its "lookThrough" says what those hold.

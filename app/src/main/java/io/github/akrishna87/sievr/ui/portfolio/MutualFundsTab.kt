@@ -195,6 +195,10 @@ fun MutualFundsTab(view: String, members: List<Member>, target: String, groupNam
             item { Actions(onAdd = onAdd, onPdf = onImport, onCsv = onImport, onHowTo = { howTo = true }) }
         } else {
             item { Summary(report, label, growth) }
+            item {
+                OutlinedButton(onClick = { nav.go(io.github.akrishna87.sievr.ui.Routes.OVERLAP) },
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("Fund overlap & what you really own") }
+            }
             if (family) item { MemberBreakdown(breakdown) }
             item { Actions(onAdd = onAdd, onPdf = onImport, onCsv = onImport, onHowTo = { howTo = true }) }
             item { SectionHeader("Funds (${report.positions.size})") }
