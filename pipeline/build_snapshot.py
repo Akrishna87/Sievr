@@ -399,6 +399,37 @@ def latest_nse_bhavcopy(today: dt.date | None = None) -> list[dict]:
     return []
 
 
+def trailing_yield(payouts: pd.Series | None, price: float, today: dt.date) -> float | None:
+    """Payouts per unit in the last 12 months as a % of today's price. None when there's nothing believable to show."""
+    if payouts is None or len(payouts) == 0 or not price > 0:
+        return None
+    since = today - dt.timedelta(days=365)
+    total = float(sum(v for d, v in payouts.items() if since < pd.Timestamp(d).date() <= today))
+    pct = total / price * 100
+    return round(pct, 2) if 0 < pct <= 30 else None
+
+
+def refresh_distributions(universe: dict[str, dict], symbols: list[str], prices: dict[str, pd.DataFrame],
+                          yahoo: dict[str, str], cache: dict[str, dict], today: dt.date) -> None:
+    """Each REIT's and InvIT's distribution yield, kept in the cache so a refused request leaves the last one."""
+    import yfinance as yf
+
+    for sym in symbols:
+        if universe[sym].get("type") not in TRUST_SERIES.values():
+            continue
+        try:
+            payouts = yf.Ticker(yahoo[sym]).dividends
+            price = float(prices[yahoo[sym]]["Close"].dropna().iloc[-1])
+        except Exception as e:  # noqa: BLE001
+            log.warning("distributions %s: %s", sym, str(e)[:120])
+            continue
+        pct = trailing_yield(payouts, price, today)
+        recent = [(pd.Timestamp(d).date().isoformat(), round(float(v), 3)) for d, v in payouts.tail(5).items()] if len(payouts) else []
+        log.info("distribution yield %s: %s%% at price %.2f, last payouts %s", sym, pct, price, recent)
+        if pct is not None:
+            cache[sym] = {"f": {"divYield": pct}, "fetched": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+
+
 def load_bse_bhavcopy(today: dt.date | None = None) -> list[dict]:
     """Rows of BSE's most recent daily bhavcopy (every scrip that traded), looking back up to 10 days."""
     import csv
@@ -906,6 +937,7 @@ def main(argv: list[str] | None = None) -> int:
     for kind in sorted(NOT_COMPANIES):
         listed = [s for s in symbols if universe[s].get("type") == kind]
         log.info("%s with prices: %d of %d", kind, sum(s in others for s in listed), len(listed))
+    refresh_distributions(universe, sorted(others), prices, yahoo, cache, cutoff)
     with_prices = [s for s in with_prices if s not in others]   # no company accounts or shareholding filings
     missing = sum(1 for s in with_prices if s not in cache)
     refresh_fundamentals(with_prices, cache, max(args.refresh, missing if missing < 3000 else args.refresh), args.budget_minutes * 60, yahoo)

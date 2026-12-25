@@ -191,6 +191,18 @@ fun PriceChart(stock: Stock, market: Market, showAverages: Boolean = false) {
 private fun Overview(stock: Stock, market: Market) {
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Spacer(Modifier.height(8.dp)); PriceChart(stock, market) }
+        if (stock.isTrust) item {
+            val y = stock["divYield"]
+            val price = stock["price"]
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Distribution yield", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (y == null) "Not available" else Fmt.percent(y, decimals = 2), style = MaterialTheme.typography.headlineSmall)
+                if (y != null && price != null) Text(
+                    "About ${Fmt.price(price * y / 100)} paid per unit in the last 12 months. Past payouts, not a promise.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         item {
             SectionHeader("Sievr scores")
             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -242,7 +254,7 @@ private fun Highlights(stock: Stock) {
     v("cashConversion")?.let { if (it >= 90) good += "Profits turn into cash" else if (it < 50) bad += "Weak cash conversion: ${Fmt.percent(it, decimals = 0)} of profit" }
     v("pledged")?.let { if (it > 20) bad += "Promoters have pledged ${Fmt.percent(it, decimals = 0)} of their shares" }
     v("promoter")?.let { if (it >= 60) good += "Promoters own ${Fmt.percent(it, decimals = 0)}" }
-    v("divYield")?.let { if (it >= 3) good += "Dividend yield ${Fmt.percent(it)}" }
+    v("divYield")?.let { if (it >= 3) good += "${if (stock.isTrust) "Distribution" else "Dividend"} yield ${Fmt.percent(it)}" }
     v("priceVsSma200")?.let { if (it > 0) good += "Above its 200-day average" else bad += "Below its 200-day average" }
     v("opmChange")?.let { if (it >= 2) good += "Margins expanding" else if (it <= -3) bad += "Margins shrinking" }
     if (good.isEmpty() && bad.isEmpty()) return

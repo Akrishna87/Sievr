@@ -37,7 +37,7 @@ import io.github.akrishna87.sievr.ui.components.changeColor
 
 enum class Asset(val label: String) { STOCKS("Stocks"), ETFS("ETFs"), TRUSTS("REITs & InvITs"), FUNDS("Mutual funds") }
 
-enum class Movers(val label: String) { GAINERS("Gainers"), LOSERS("Losers"), VOLUME("Volume"), HIGHS("52W highs"), LOWS("52W lows") }
+enum class Movers(val label: String) { GAINERS("Gainers"), LOSERS("Losers"), VOLUME("Volume"), HIGHS("52W highs"), LOWS("52W lows"), YIELD("Highest yield") }
 
 val periods = listOf("chg1d" to "1D", "ret1w" to "1W", "ret1m" to "1M", "ret3m" to "3M", "ret1y" to "1Y")
 private val caps = listOf(0 to "All sizes", 1 to "Large", 2 to "Mid", 3 to "Small", 4 to "Micro")
@@ -90,6 +90,7 @@ fun stockMovers(market: Market, st: MoversState): List<Stock> {
         Movers.VOLUME -> pool.filter { (it["turnover"] ?: 0.0) >= (if (etf) 0.05 else if (trust) 0.0 else 1.0) }.sortedByDescending { it["volumeRatio"] ?: 0.0 }
         Movers.HIGHS -> pool.filter { it["newHigh52"] == 1.0 }.sortedByDescending { it["turnover"] ?: 0.0 }
         Movers.LOWS -> pool.filter { it["newLow52"] == 1.0 }.sortedByDescending { it["turnover"] ?: 0.0 }
+        Movers.YIELD -> pool.filter { it["divYield"] != null }.sortedByDescending { it["divYield"] }
     }.take(st.count)
     return when (st.sort) {
         "rank" -> ranked
@@ -130,10 +131,15 @@ fun MoversControls(st: MoversState) = Column {
             Tab(st.asset == a, {
                 st.asset = a; st.sort = "rank"; st.desc = true
                 if (a == Asset.FUNDS && st.kind !in listOf(Movers.GAINERS, Movers.LOSERS)) st.kind = Movers.GAINERS
+                if (a != Asset.TRUSTS && st.kind == Movers.YIELD) st.kind = Movers.GAINERS
             }, text = { Text(a.label) })
         }
     }
-    val kinds = if (st.asset == Asset.FUNDS) listOf(Movers.GAINERS, Movers.LOSERS) else Movers.entries
+    val kinds = when (st.asset) {
+        Asset.FUNDS -> listOf(Movers.GAINERS, Movers.LOSERS)
+        Asset.TRUSTS -> Movers.entries
+        else -> Movers.entries - Movers.YIELD
+    }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
         items(kinds) { m -> FilterChip(st.kind == m, { st.kind = m; st.sort = "rank"; st.desc = true }, { Text(m.label) }, Modifier.padding(4.dp)) }
     }
@@ -160,6 +166,7 @@ fun MoversControls(st: MoversState) = Column {
 fun trailingFor(st: MoversState): String? = when {
     st.sort != "rank" && st.sort != "name" && st.sort != "chg1d" -> st.sort
     st.kind == Movers.VOLUME -> "volumeRatio"
+    st.kind == Movers.YIELD -> "divYield"
     (st.kind == Movers.GAINERS || st.kind == Movers.LOSERS) && st.period != "chg1d" -> st.period
     else -> null
 }

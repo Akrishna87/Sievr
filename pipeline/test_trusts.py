@@ -34,3 +34,13 @@ def test_bse_listing_adds_code_to_trust():
 
 def test_trust_bars_come_from_the_exchange():
     assert "EMBASSY.NS" in b.bars_from_bhavcopy([row("EMBASSY", "RR")], ".NS", b.NSE_SERIES)
+
+
+def test_trailing_yield_counts_only_the_last_year():
+    import datetime as dt
+
+    payouts = pd.Series([6.0, 6.0, 6.0, 6.0, 9.0], index=pd.to_datetime(["2026-02-10", "2026-05-10", "2026-08-10", "2026-11-10", "2025-11-01"]))
+    assert b.trailing_yield(payouts, 400.0, dt.date(2026, 12, 24)) == 6.0
+    assert b.trailing_yield(payouts, 0.0, dt.date(2026, 12, 24)) is None
+    assert b.trailing_yield(pd.Series(dtype=float), 400.0, dt.date(2026, 12, 24)) is None
+    assert b.trailing_yield(pd.Series([500.0], index=pd.to_datetime(["2026-11-10"])), 400.0, dt.date(2026, 12, 24)) is None

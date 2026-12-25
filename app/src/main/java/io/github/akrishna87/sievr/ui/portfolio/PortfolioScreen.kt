@@ -240,7 +240,7 @@ private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, m
             io.github.akrishna87.sievr.ui.components.ReturnsCard(
                 value = r.value, invested = r.cost, gain = r.gain, gainPercent = r.gainPercent,
                 dayChange = r.dayChange, dayPercent = r.dayChangePercent,
-                footnote = "Expected dividends ≈ ${Fmt.price(r.annualDividends)} a year",
+                footnote = "Expected dividends and distributions ≈ ${Fmt.price(r.annualDividends)} a year",
                 label = label, cagr = growth, showCagr = true,
             )
         }
@@ -255,7 +255,9 @@ private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, m
         items(r.positions, key = { it.holding.symbol }) { p ->
             io.github.akrishna87.sievr.ui.components.HoldingRow(
                 title = p.holding.symbol + (p.stock?.name?.let { " · $it" } ?: ""),
-                detail = "${Fmt.number(p.holding.quantity, 0)} shares · avg ${Fmt.price(p.holding.averageCost)} · now ${Fmt.price(p.price)} · ${Fmt.percent(p.weight, decimals = 1)} of portfolio",
+                detail = Fmt.number(p.holding.quantity, 0) + (if (p.stock?.isTrust == true) " units" else " shares") +
+                    (p.stock?.takeIf { it.isTrust }?.get("divYield")?.let { " · yield ${Fmt.percent(it, decimals = 2)}" } ?: "") +
+                    " · avg ${Fmt.price(p.holding.averageCost)} · now ${Fmt.price(p.price)} · ${Fmt.percent(p.weight, decimals = 1)} of portfolio",
                 invested = p.cost, value = p.value, gain = p.gain, gainPercent = p.gainPercent,
                 dayPercent = p.stock?.get("chg1d"),
                 onClick = { if (p.stock != null) nav.stock(p.holding.symbol) else if (!family) onEdit(p.holding) },
