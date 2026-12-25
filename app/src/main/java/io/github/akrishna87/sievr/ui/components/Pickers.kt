@@ -95,13 +95,18 @@ fun StockSearch(
     recent: List<String> = emptyList(),
     added: Set<String> = emptySet(),
     max: Int = Int.MAX_VALUE,
+    /** Offer only these, e.g. REITs and InvITs; all of them are listed before anything is typed. */
+    only: ((Stock) -> Boolean)? = null,
     onPickMany: ((List<Stock>) -> Unit)? = null,
     onPick: (Stock) -> Unit = {},
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by rememberSaveable { mutableStateOf("") }
     var picked by remember { mutableStateOf(listOf<String>()) }
-    val results = remember(query, market) { search(market, query, recent) }
+    val results = remember(query, market) {
+        if (only == null) search(market, query, recent)
+        else market.stocks.filter { s -> only(s) && (s.symbol.contains(query.trim(), true) || s.name.contains(query.trim(), true)) }.sortedBy { it.symbol }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.fillMaxHeight(0.9f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))

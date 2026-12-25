@@ -142,7 +142,7 @@ fun PortfolioScreen() {
 
     FolderSkin(group.color, group.tint) { Scaffold(topBar = {
         TopAppBar(title = { Text("Portfolio") }, actions = {
-            if (tab == 0) {
+            if (tab != 2) {
                 IconButton(onClick = launchImport) { Icon(Icons.Default.FileUpload, "Import a statement PDF or broker report") }
                 IconButton(onClick = launchImport) { Icon(Icons.Default.Description, "Import broker report (Excel or CSV)") }
                 IconButton(onClick = startAdd) { Icon(Icons.Default.Add, "Add holding") }
@@ -151,15 +151,27 @@ fun PortfolioScreen() {
     }) { padding ->
         Column(Modifier.padding(padding)) {
             androidx.compose.material3.TabRow(selectedTabIndex = tab) {
-                androidx.compose.material3.Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Stocks") })
-                androidx.compose.material3.Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Mutual funds") })
+                androidx.compose.material3.Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Stocks & ETFs") })
+                androidx.compose.material3.Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("REITs & InvITs") })
+                androidx.compose.material3.Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Mutual funds") })
             }
             GroupBar(groups, group)
             MemberBar(members, view, group, groups)
-            if (tab == 1) MutualFundsTab(view, members, target, group.name) { withOwner(it) }
+            if (tab == 2) MutualFundsTab(view, members, target, group.name) { withOwner(it) }
             else WithMarket { market ->
-                val mine = if (family) user.holdings.filter { it.owner in memberIds } else user.holdings.filter { it.owner == view }
-                if (mine.isEmpty()) {
+                val trusts = tab == 1
+                val owned = if (family) user.holdings.filter { it.owner in memberIds } else user.holdings.filter { it.owner == view }
+                val mine = owned.filter { (market[it.symbol]?.isTrust == true) == trusts }
+                if (mine.isEmpty() && trusts) {
+                    Column {
+                        EmptyState("Track your REITs and InvITs", "Add units by hand, or import your demat statement or broker report. " +
+                            "Sievr shows your gains and the yearly payouts to expect.")
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.Button(onClick = startAdd, Modifier.weight(1f)) { Text("Add REIT / InvIT") }
+                            androidx.compose.material3.OutlinedButton(onClick = launchImport, Modifier.weight(1f)) { Text("Import statement") }
+                        }
+                    }
+                } else if (mine.isEmpty()) {
                     Column {
                         EmptyState("Track your shares and ETFs", "Import your demat statement (NSDL or CDSL CAS PDF) to bring in every share at once, " +
                             "or import your broker's holdings report (Excel or CSV, e.g. Groww's Stocks_Holdings file), or add shares by hand. Sievr shows your gains, sector mix, weighted P/E and ROE, " +
@@ -170,10 +182,10 @@ fun PortfolioScreen() {
                         }
                         TextButton(onClick = launchImport, Modifier.padding(horizontal = 8.dp)) { Text("Use your broker's report, Excel or CSV (has your buy prices)") }
                     }
-                } else PortfolioBody(mine, market, family, members, view, group.name) { h -> target = h.owner; editing = h.symbol to h }
+                } else PortfolioBody(mine, market, family, members, view, group.name, trusts) { h -> target = h.owner; editing = h.symbol to h }
                 fun open(sym: String) { editing = sym to user.holdings.firstOrNull { h -> h.symbol == sym && h.owner == target } }
                 if (picking) StockSearch(market, onDismiss = { picking = false }, title = "Add holdings" + (memberName?.takeIf { members.size > 1 }?.let { " for $it" } ?: ""),
-                    recent = user.recentSymbols, onPickMany = { list ->
+                    recent = user.recentSymbols, only = if (trusts) { s -> s.isTrust } else null, onPickMany = { list ->
                         // Several stocks: ask for each one's quantity and price in turn.
                         picking = false
                         list.firstOrNull()?.let { open(it.symbol) }
@@ -214,7 +226,7 @@ fun PortfolioScreen() {
 }
 
 @Composable
-private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, members: List<Member>, view: String, groupName: String, onEdit: (Holding) -> Unit) {
+private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, members: List<Member>, view: String, groupName: String, trusts: Boolean, onEdit: (Holding) -> Unit) {
     val nav = LocalNav.current
     val holdings = remember(raw, family) { if (family) PortfolioAnalyzer.merge(raw) else raw }
     val r = remember(holdings, market) { PortfolioAnalyzer.analyze(holdings, market) }
@@ -240,7 +252,7 @@ private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, m
             io.github.akrishna87.sievr.ui.components.ReturnsCard(
                 value = r.value, invested = r.cost, gain = r.gain, gainPercent = r.gainPercent,
                 dayChange = r.dayChange, dayPercent = r.dayChangePercent,
-                footnote = "Expected dividends and distributions ≈ ${Fmt.price(r.annualDividends)} a year",
+                footnote = "Expected ${if (trusts) "distributions" else "dividends"} ≈ ${Fmt.price(r.annualDividends)} a year",
                 label = label, cagr = growth, showCagr = true,
             )
         }
@@ -265,7 +277,8 @@ private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, m
                 cagr = if (family) null else Growth.cagr(p.cost, p.value, Growth.parse(p.holding.since)),
             )
         }
-        item {
+        // Sector mix and company ratios don't apply to trusts.
+        if (!trusts) item {
             SectionHeader("Sector mix")
             Column(Modifier.padding(horizontal = 16.dp)) { BarList(r.sectors.take(10), { Fmt.percent(it, decimals = 0) }) }
             Spacer(Modifier.height(8.dp))
@@ -275,7 +288,7 @@ private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, m
                 Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall,
             )
         }
-        item {
+        if (!trusts) item {
             SectionHeader("Portfolio X-ray")
             Column(Modifier.padding(horizontal = 16.dp)) {
                 ScoreBar("Sievr score", r.weighted["sievrScore"])
