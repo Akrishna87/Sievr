@@ -156,7 +156,7 @@ fun BarList(items: List<Pair<String, Double>>, format: (Double) -> String, modif
                 Modifier.fillMaxWidth().padding(vertical = 3.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                Text(label, Modifier.weight(0.38f), style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                Text(label, Modifier.weight(0.38f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Box(Modifier.weight(0.42f).height(14.dp)) {
                     Canvas(Modifier.fillMaxWidth().height(14.dp)) {

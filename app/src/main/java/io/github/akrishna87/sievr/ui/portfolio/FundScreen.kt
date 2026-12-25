@@ -100,8 +100,10 @@ fun FundScreen(code: Int) {
                     if (s != null) {
                         Text("${s.assetClass} · ${s.subCategory}" + (if (s.amc.isNotBlank()) " · ${s.amc}" else ""), style = ty.bodySmall, color = muted)
                         Text(Fmt.nav(s.nav), style = ty.headlineSmall, modifier = Modifier.padding(top = 8.dp))
-                        Text("NAV on ${Fmt.isoDate(s.date)} · ${Fmt.percent(s.dayChangePercent, true, 2)}", style = ty.bodySmall,
-                            color = changeColor(s.dayChangePercent))
+                        Row {
+                            Text("NAV on ${Fmt.isoDate(s.date)} · ", style = ty.bodySmall, color = muted)
+                            Text(Fmt.percent(s.dayChangePercent, true, 2), style = ty.bodySmall, color = changeColor(s.dayChangePercent))
+                        }
                     }
                 }
             }
