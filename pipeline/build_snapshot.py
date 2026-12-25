@@ -175,6 +175,121 @@ def etf_kind(underlying: str, name: str) -> str:
 
 # Date of the newest BSE bhavcopy found; it is the reference for "the latest trading session".
 LATEST_SESSION: dt.date | None = None
+LATEST_BSE_ROWS: list[dict] = []
+
+# ----------------------------------------------------------------------------- the exchanges' own closing prices
+#
+# Yahoo drops the current day's bar at midnight IST and only adds it to its history hours later, and GitHub starts
+# the evening run late enough to land in that gap. So when Yahoo is missing the latest session, its bar comes from
+# the exchanges' end-of-day files instead: NSE's and BSE's bhavcopies and NSE's index closing file.
+
+NSE_BHAVCOPY = [
+    "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{ymd}_F_0000.csv.zip",
+    "https://archives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{ymd}_F_0000.csv.zip",
+]
+NSE_INDEX_CLOSE = [
+    "https://nsearchives.nseindia.com/content/indices/ind_close_all_{dmy}.csv",
+    "https://archives.nseindia.com/content/indices/ind_close_all_{dmy}.csv",
+]
+# Our benchmark names → the names in NSE's index file.
+NSE_INDEX_NAMES = {"NIFTY 50": "nifty 50", "NIFTY BANK": "nifty bank", "NIFTY 500": "nifty 500"}
+# NSE series that are company shares or ETFs, best first when a symbol trades in several.
+NSE_SERIES = ["EQ", "BE", "BZ", "SM", "ST"]
+
+Bar = tuple[float, float, float, float, float]   # open, high, low, close, volume
+
+
+def _num(v: Any) -> float | None:
+    try:
+        f = float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(f) else f
+
+
+def bars_from_bhavcopy(rows: list[dict], suffix: str, series_rank: list[str] | None = None) -> dict[str, Bar]:
+    """{ticker+suffix: (o, h, l, c, v)} from a UDiFF bhavcopy (NSE's and BSE's share the column names)."""
+    out: dict[str, Bar] = {}
+    rank: dict[str, int] = {}
+    for r in rows:
+        sym = (r.get("TckrSymb") or "").strip()
+        series = (r.get("SctySrs") or "").strip()
+        c = _num(r.get("ClsPric"))
+        if not sym or c is None or c <= 0:
+            continue
+        pos = series_rank.index(series) if series_rank and series in series_rank else 99
+        if series_rank and pos == 99 and (r.get("FinInstrmTp") or "STK").strip() != "STK":
+            continue
+        key = sym + suffix
+        if key in out and rank[key] <= pos:
+            continue
+        o, h, lo = (_num(r.get(k)) or c for k in ("OpnPric", "HghPric", "LwPric"))
+        out[key] = (o, h, lo, c, _num(r.get("TtlTradgVol")) or 0.0)
+        rank[key] = pos
+    return out
+
+
+def index_bars(rows: list[dict]) -> dict[str, Bar]:
+    """{benchmark name: bar} from NSE's ind_close_all file."""
+    want = {v: k for k, v in NSE_INDEX_NAMES.items()}
+    out: dict[str, Bar] = {}
+    for r in rows:
+        r = {k.strip().lower(): v for k, v in r.items() if k}
+        name = want.get((r.get("index name") or "").strip().lower())
+        c = _num(r.get("closing index value"))
+        if not name or c is None:
+            continue
+        o, h, lo = (_num(r.get(k)) or c for k in ("open index value", "high index value", "low index value"))
+        out[name] = (o, h, lo, c, _num(r.get("volume")) or 0.0)
+    return out
+
+
+def _get_first(urls: list[str]) -> bytes | None:
+    for u in urls:
+        try:
+            return http_get(u, tries=2)
+        except Exception as e:  # noqa: BLE001
+            log.info("not available: %s (%s)", u, str(e)[:80])
+    return None
+
+
+def exchange_bars(day: dt.date) -> tuple[dict[str, Bar], dict[str, Bar]]:
+    """The session's closing bars from the exchanges: (stocks and ETFs by Yahoo ticker, benchmarks by name)."""
+    import csv
+    import zipfile
+
+    stocks: dict[str, Bar] = {}
+    if LATEST_SESSION == day and LATEST_BSE_ROWS:
+        stocks.update(bars_from_bhavcopy(LATEST_BSE_ROWS, ".BO"))
+    raw = _get_first([u.format(ymd=day.strftime("%Y%m%d")) for u in NSE_BHAVCOPY])
+    if raw:
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                text = z.read(z.namelist()[0]).decode("utf-8", "replace")
+            stocks.update(bars_from_bhavcopy(list(csv.DictReader(io.StringIO(text))), ".NS", NSE_SERIES))
+        except Exception as e:  # noqa: BLE001
+            log.warning("NSE bhavcopy for %s unreadable: %s", day, e)
+    indices: dict[str, Bar] = {}
+    raw = _get_first([u.format(dmy=day.strftime("%d%m%Y")) for u in NSE_INDEX_CLOSE])
+    if raw:
+        indices = index_bars(list(csv.DictReader(io.StringIO(raw.decode("utf-8", "replace")))))
+    log.info("exchange closing bars for %s: %d stocks/ETFs, %d indices", day, len(stocks), len(indices))
+    return stocks, indices
+
+
+def fill_session(frames: dict[str, pd.DataFrame], bars: dict[str, Bar], day: dt.date) -> int:
+    """Appends `day`'s bar to each frame that ends before it and has an exchange bar. Returns how many were filled."""
+    filled = 0
+    ts = pd.Timestamp(day)
+    for key, df in frames.items():
+        bar = bars.get(key)
+        if bar is None or df.empty or df.index[-1].date() >= day:
+            continue
+        idx = ts.tz_localize(df.index.tz) if getattr(df.index, "tz", None) is not None else ts
+        row = pd.DataFrame([dict(zip(["Open", "High", "Low", "Close", "Volume"], bar))], index=pd.DatetimeIndex([idx]))
+        frames[key] = pd.concat([df, row[df.columns.intersection(row.columns)]])
+        filled += 1
+    return filled
 
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -228,8 +343,9 @@ def load_bse_bhavcopy(today: dt.date | None = None) -> list[dict]:
         rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8", "replace"))))
         if rows and "ISIN" in rows[0]:
             log.info("BSE bhavcopy for %s: %d rows", d, len(rows))
-            global LATEST_SESSION
+            global LATEST_SESSION, LATEST_BSE_ROWS
             LATEST_SESSION = d
+            LATEST_BSE_ROWS = rows
             return rows
     log.warning("No BSE bhavcopy found in the last 10 days; continuing with NSE only")
     return []
@@ -664,7 +780,11 @@ def main(argv: list[str] | None = None) -> int:
         nifty = b.get("NIFTY 50")
         return nifty is not None and not nifty.empty and nifty.index[-1].date() >= cutoff
 
+    ex_stocks, ex_indices = exchange_bars(cutoff)
     bench = cap_to(fetch_bench(), cutoff)
+    n = fill_session(bench, ex_indices, cutoff)
+    if n:
+        log.info("Yahoo lacks %s for %d benchmarks; filled from NSE's index closing file", cutoff, n)
     # Yahoo can lag behind the exchange; wait for the session's bar instead of publishing yesterday's data.
     for _ in range(args.wait_minutes // 5):
         if bench_ready(bench):
@@ -672,6 +792,7 @@ def main(argv: list[str] | None = None) -> int:
         log.warning("NIFTY 50 data ends before %s; waiting 5 minutes for Yahoo", cutoff)
         time.sleep(300)
         bench = cap_to(fetch_bench(), cutoff)
+        fill_session(bench, ex_indices, cutoff)
     # Still behind: stop now, before the long fundamentals and shareholding steps, and leave the published data alone.
     if not bench_ready(bench) and not args.allow_stale:
         nifty = bench.get("NIFTY 50")
@@ -679,6 +800,8 @@ def main(argv: list[str] | None = None) -> int:
         return mark_skipped(f"Yahoo's data ends {have}, before the latest finished session {cutoff}")
     yahoo = {s: universe[s].get("yahoo", s + ".NS") for s in symbols}
     prices = cap_to(fetch_prices([yahoo[s] for s in symbols]), cutoff)
+    n = fill_session(prices, ex_stocks, cutoff)
+    log.info("Yahoo lacked %s for %d of %d stocks/ETFs; filled from the exchanges' bhavcopies", cutoff, n, len(prices))
     log.info("prices for %d stocks", len(prices))
     if len(prices) < max(10, len(symbols) // 3):
         raise SystemExit(f"Too few prices downloaded ({len(prices)}); not publishing")
