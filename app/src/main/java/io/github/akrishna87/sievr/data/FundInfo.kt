@@ -2,6 +2,12 @@ package io.github.akrishna87.sievr.data
 
 import io.github.akrishna87.sievr.core.mf.FundDetails
 import io.github.akrishna87.sievr.core.mf.FundPortfolio
+import io.github.akrishna87.sievr.core.mf.HoldingChanges
+import io.github.akrishna87.sievr.SievrApp
+import java.io.File
+import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import io.github.akrishna87.sievr.core.mf.MfScheme
 import io.github.akrishna87.sievr.core.mf.NavHistory
 import java.util.concurrent.ConcurrentHashMap
@@ -40,6 +46,39 @@ object FundInfo {
         } catch (e: java.io.IOException) {
             if (e.message?.startsWith("HTTP 404") == true) null else throw e
         }
+    }
+
+    private val monthFiles = Mutex()
+
+    /**
+     * What changed since the month before [p]'s. The month's file covers every scheme (about 2.5 MB), so it's
+     * downloaded once and kept. Null when that month isn't published.
+     */
+    suspend fun changes(p: FundPortfolio): HoldingChanges? = withContext(Dispatchers.IO) {
+        val id = p.schemeId ?: return@withContext null
+        val month = java.time.YearMonth.parse(p.month).minusMonths(1).toString()
+        val dir = SievrApp.instance.cacheDir
+        val file = File(dir, "holdings-$month.csv.gz")
+        monthFiles.withLock {
+            if (!file.exists()) {
+                val bytes = try {
+                    Http.get("$HOLDINGS$month/holdings.csv.gz")
+                } catch (e: java.io.IOException) {
+                    if (e.message?.startsWith("HTTP 404") == true) return@withContext null else throw e
+                }
+                dir.listFiles { f -> f.name.startsWith("holdings-") }?.forEach { it.delete() }
+                val tmp = File(dir, "holdings.download")
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }
+            }
+        }
+        val before = try {
+            GZIPInputStream(file.inputStream().buffered()).bufferedReader().useLines { HoldingChanges.readMonth(it, id) }
+        } catch (e: java.io.IOException) {
+            file.delete()   // a damaged download: fetch it again next time
+            throw e
+        }
+        if (before.isEmpty()) null else HoldingChanges.compare(before, p.holdings)
     }
 
     suspend fun history(code: Int): NavHistory = histories[code] ?: withContext(Dispatchers.IO) {

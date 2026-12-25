@@ -32,6 +32,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.akrishna87.sievr.SievrApp
 import io.github.akrishna87.sievr.core.mf.FundDetails
 import io.github.akrishna87.sievr.core.mf.FundPortfolio
+import io.github.akrishna87.sievr.core.mf.HoldingChanges
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
 import io.github.akrishna87.sievr.ui.components.BarList
 import androidx.compose.material3.TextButton
 import io.github.akrishna87.sievr.core.mf.NavHistory
@@ -156,6 +159,7 @@ fun FundScreen(code: Int) {
                     SectionHeader("Top sectors")
                     Column(side) { BarList(p.sectors.take(8), { Fmt.percent(it, decimals = 1) }) }
                 }
+                item { ChangesSection(p, code, side) }
                 if (p.holdings.isNotEmpty()) {
                     item { SectionHeader(if (allHoldings) "All ${p.holdings.size} holdings" else "Top holdings") }
                     items(if (allHoldings) p.holdings else p.holdings.take(10)) { h ->
@@ -230,6 +234,58 @@ fun FundScreen(code: Int) {
                 Text("NAV history: api.mfapi.in (AMFI figures). Fund details: Kuvera, via mf.captnemo.in; they can be out of date.",
                     side, style = ty.labelSmall, color = muted)
             }
+        }
+    }
+}
+
+/** What the fund bought and sold since the month before, loaded when asked for. */
+@Composable
+private fun ChangesSection(p: FundPortfolio, code: Int, side: Modifier) {
+    val ty = MaterialTheme.typography
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val before = runCatching { java.time.YearMonth.parse(p.month).minusMonths(1).toString() }.getOrNull() ?: return
+    var asked by rememberSaveable(code) { mutableStateOf(false) }
+    var changes by remember(code) { mutableStateOf<HoldingChanges?>(null) }
+    var note by remember(code) { mutableStateOf("Comparing…") }
+    var kind by rememberSaveable(code) { mutableStateOf(0) }
+    var all by rememberSaveable(code) { mutableStateOf(false) }
+    var attempt by remember(code) { mutableStateOf(0) }
+    LaunchedEffect(code, asked, attempt) {
+        if (!asked) return@LaunchedEffect
+        note = "Comparing…"
+        try {
+            changes = FundInfo.changes(p)
+            if (changes == null) note = "${monthName(before)}'s holdings aren't published for this fund."
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { note = "Couldn't load last month's holdings. Tap to retry." }
+    }
+    SectionHeader("Changes since ${monthName(before)}")
+    Column(side) {
+        val c = changes
+        if (!asked) OutlinedButton(onClick = { asked = true }) { Text("Show what was bought and sold") }
+        else if (c == null) Text(note, Modifier.clickable { attempt++ }.padding(vertical = 8.dp), style = ty.bodySmall, color = muted)
+        else {
+            val groups = listOf("Added" to c.added, "Removed" to c.removed, "Increased" to c.increased, "Reduced" to c.reduced)
+            LazyRow {
+                items(groups.size) { i ->
+                    FilterChip(kind == i, { kind = i; all = false }, { Text("${groups[i].first} (${groups[i].second.size})") },
+                        Modifier.padding(end = 6.dp))
+                }
+            }
+            val list = groups[kind].second
+            if (list.isEmpty()) Text("None.", Modifier.padding(vertical = 8.dp), style = ty.bodySmall, color = muted)
+            (if (all) list else list.take(10)).forEach { h ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(h.name, style = ty.bodyMedium)
+                        Text("${Fmt.percent(h.before, decimals = 2)} → ${Fmt.percent(h.after, decimals = 2)}", style = ty.bodySmall, color = muted)
+                    }
+                    Text(Fmt.percent(h.difference, true, 2), Modifier.padding(start = 12.dp), style = ty.bodyMedium, color = changeColor(h.difference))
+                }
+                HorizontalDivider()
+            }
+            if (list.size > 10) TextButton(onClick = { all = !all }) { Text(if (all) "Show top 10" else "Show all ${list.size}") }
+            Text("These are shares of the fund's money. They also move when a price moves, so a small increase or " +
+                "reduction doesn't always mean the fund bought or sold.", style = ty.labelSmall, color = muted)
         }
     }
 }

@@ -20,8 +20,10 @@ data class FundPortfolio(
     val holdings: List<Item>,
     /** True when the split looks through to what the funds it invests in hold. */
     val lookThrough: Boolean,
+    /** The source's id for the scheme, to find it in another month's file. */
+    val schemeId: String? = null,
 ) {
-    data class Item(val name: String, val industry: String?, val asset: String?, val weight: Double)
+    data class Item(val name: String, val industry: String?, val asset: String?, val weight: Double, val isin: String? = null)
 
     companion object {
         private val ASSET_NAMES = listOf(
@@ -46,6 +48,7 @@ data class FundPortfolio(
                     h.text("industry")?.trimEnd('#', '*', ' ')?.takeIf { it.isNotEmpty() },
                     h.text("asset"),
                     h.number("weight") ?: return@mapNotNull null,
+                    h.text("isin"),
                 )
             }.sortedByDescending { it.weight }
             // A fund of funds lists only the funds; its "lookThrough" says what those hold.
@@ -56,7 +59,7 @@ data class FundPortfolio(
             val sectors = holdings.filter { it.industry != null && it.asset?.contains("Equity") == true }
                 .groupBy { it.industry!! }.map { (name, list) -> name to list.sumOf { it.weight } }
                 .filter { it.second > 0 }.sortedByDescending { it.second }
-            return FundPortfolio(month, assets, split(source["marketCap"] as? JsonObject, SIZE_NAMES), sectors, holdings, through != null)
+            return FundPortfolio(month, assets, split(source["marketCap"] as? JsonObject, SIZE_NAMES), sectors, holdings, through != null, o.text("id"))
         }
 
         private fun split(o: JsonObject?, names: List<Pair<String, String>>): List<Pair<String, Double>> =
