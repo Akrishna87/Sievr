@@ -92,7 +92,8 @@ object PortfolioAnalyzer {
         val sectors = positions.groupBy { it.stock?.sector ?: "Unknown" }
             .mapValues { (_, p) -> p.sumOf { it.weight } }
             .toList().sortedByDescending { it.second }
-        val capMix = positions.groupBy { (it.stock?.get("capCategory") ?: 4.0).toInt() }
+        // Large / mid / small only means something for companies.
+        val capMix = positions.filter { it.stock?.isCompany != false }.groupBy { (it.stock?.get("capCategory") ?: 4.0).toInt() }
             .mapValues { (_, p) -> p.sumOf { it.weight } }
 
         val weighted = buildMap {

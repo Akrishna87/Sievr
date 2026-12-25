@@ -14,7 +14,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -35,7 +35,7 @@ import io.github.akrishna87.sievr.ui.components.SortButton
 import io.github.akrishna87.sievr.ui.components.StockRow
 import io.github.akrishna87.sievr.ui.components.changeColor
 
-enum class Asset(val label: String) { STOCKS("Stocks"), ETFS("ETFs"), FUNDS("Mutual funds") }
+enum class Asset(val label: String) { STOCKS("Stocks"), ETFS("ETFs"), TRUSTS("REITs & InvITs"), FUNDS("Mutual funds") }
 
 enum class Movers(val label: String) { GAINERS("Gainers"), LOSERS("Losers"), VOLUME("Volume"), HIGHS("52W highs"), LOWS("52W lows") }
 
@@ -77,15 +77,17 @@ fun rememberMoversState(): MoversState = rememberSaveable(saver = moversSaver) {
 /** Gainers, losers, volume and 52-week lists for stocks or ETFs. */
 fun stockMovers(market: Market, st: MoversState): List<Stock> {
     val etf = st.asset == Asset.ETFS
+    val trust = st.asset == Asset.TRUSTS
     val pool = market.stocks.filter { s ->
         if (etf) s.isEtf && s["chg1d"] != null && (s["turnover"] ?: 0.0) >= 0.05
-        else !s.isEtf && (s["mcap"] ?: 0.0) >= 500 && s["chg1d"] != null && (st.cap == 0 || s["capCategory"]?.toInt() == st.cap)
+        else if (trust) s.isTrust && s["chg1d"] != null
+        else s.isCompany && (s["mcap"] ?: 0.0) >= 500 && s["chg1d"] != null && (st.cap == 0 || s["capCategory"]?.toInt() == st.cap)
     }
     val p = st.period
     val ranked = when (st.kind) {
         Movers.GAINERS -> pool.filter { it[p] != null }.sortedByDescending { it[p] }
         Movers.LOSERS -> pool.filter { it[p] != null }.sortedBy { it[p] }
-        Movers.VOLUME -> pool.filter { (it["turnover"] ?: 0.0) >= (if (etf) 0.05 else 1.0) }.sortedByDescending { it["volumeRatio"] ?: 0.0 }
+        Movers.VOLUME -> pool.filter { (it["turnover"] ?: 0.0) >= (if (etf) 0.05 else if (trust) 0.0 else 1.0) }.sortedByDescending { it["volumeRatio"] ?: 0.0 }
         Movers.HIGHS -> pool.filter { it["newHigh52"] == 1.0 }.sortedByDescending { it["turnover"] ?: 0.0 }
         Movers.LOWS -> pool.filter { it["newLow52"] == 1.0 }.sortedByDescending { it["turnover"] ?: 0.0 }
     }.take(st.count)
@@ -123,7 +125,7 @@ private val fundSorts = listOf("rank" to "Rank", "chg" to "1D change", "nav" to 
 /** The tabs and filters above the list. */
 @Composable
 fun MoversControls(st: MoversState) = Column {
-    TabRow(selectedTabIndex = st.asset.ordinal) {
+    ScrollableTabRow(selectedTabIndex = st.asset.ordinal, edgePadding = 8.dp) {
         Asset.entries.forEach { a ->
             Tab(st.asset == a, {
                 st.asset = a; st.sort = "rank"; st.desc = true

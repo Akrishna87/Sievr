@@ -97,7 +97,7 @@ fun WatchlistScreen() {
             WithMarket { market ->
                 val stocks = remember(market, list.symbols, sortBy, desc, kind) {
                     val s = list.symbols.mapNotNull { market[it] }.filter {
-                        when (kind) { 1 -> !it.isEtf; 2 -> it.isEtf; 3 -> false; else -> true }
+                        when (kind) { 1 -> it.isCompany; 2 -> it.isEtf; 3 -> false; 4 -> it.isTrust; else -> true }
                     }
                     sortBy?.let { ScreenEngine.sort(s, it, desc) } ?: s
                 }
@@ -113,8 +113,9 @@ fun WatchlistScreen() {
                     item {
                         val all = list.symbols.mapNotNull { market[it] }
                         val nEtf = all.count { it.isEtf }
+                        val nTrust = all.count { it.isTrust }
                         androidx.compose.material3.ScrollableTabRow(selectedTabIndex = kind, edgePadding = 8.dp) {
-                            listOf("All (${all.size + list.funds.size})", "Stocks (${all.size - nEtf})", "ETFs ($nEtf)", "Mutual funds (${list.funds.size})")
+                            listOf("All (${all.size + list.funds.size})", "Stocks (${all.size - nEtf - nTrust})", "ETFs ($nEtf)", "Mutual funds (${list.funds.size})", "REITs & InvITs ($nTrust)")
                                 .forEachIndexed { i, label ->
                                     androidx.compose.material3.Tab(kind == i, { kind = i }, text = { Text(label) })
                                 }
@@ -124,11 +125,11 @@ fun WatchlistScreen() {
                     if (kind != 0 && stocks.isEmpty() && !(showFunds && list.funds.isNotEmpty())) item {
                         Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                             EmptyState(
-                                when (kind) { 1 -> "No stocks here yet"; 2 -> "No ETFs here yet"; else -> "No mutual funds here yet" },
-                                when (kind) { 3 -> "Follow a fund's NAV and daily move."; 2 -> "Search an ETF like NIFTYBEES or GOLDBEES."; else -> "Search by name or symbol, or speak it." },
+                                when (kind) { 1 -> "No stocks here yet"; 2 -> "No ETFs here yet"; 4 -> "No REITs or InvITs here yet"; else -> "No mutual funds here yet" },
+                                when (kind) { 3 -> "Follow a fund's NAV and daily move."; 2 -> "Search an ETF like NIFTYBEES or GOLDBEES."; 4 -> "Search a trust like EMBASSY or PGINVIT."; else -> "Search by name or symbol, or speak it." },
                             )
                             androidx.compose.material3.Button(onClick = { if (kind == 3) addingFund = true else adding = true }) {
-                                Text(if (kind == 3) "Add mutual funds" else if (kind == 2) "Add ETFs" else "Add stocks")
+                                Text(if (kind == 3) "Add mutual funds" else if (kind == 2) "Add ETFs" else if (kind == 4) "Add REITs or InvITs" else "Add stocks")
                             }
                         }
                     } else if (stocks.isEmpty() && list.funds.isEmpty()) item {

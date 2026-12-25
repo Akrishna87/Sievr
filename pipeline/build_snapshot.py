@@ -122,9 +122,14 @@ def load_universe(kind: str) -> tuple[dict[str, dict], dict[str, list[str]]]:
             log.info("ETFs added: %d", add_etfs(stocks, read_csv_url(NSE_ETF_LIST)))
         except Exception as e:  # noqa: BLE001
             log.warning("ETF list unavailable: %s", e)
+    if kind == "all":
+        try:
+            log.info("REITs and InvITs added: %d", add_trusts(stocks, latest_nse_bhavcopy()))
+        except Exception as e:  # noqa: BLE001
+            log.warning("REIT/InvIT list unavailable: %s", e)
     for sym, info in stocks.items():
         info["niftyIndustry"] = nifty_industry.get(sym)
-        info["yahoo"] = sym + ".NS"
+        info.setdefault("yahoo", sym + ".NS")
         info["exchanges"] = ["NSE"]
     if not stocks:
         raise RuntimeError("Empty universe: NSE lists could not be read")
@@ -194,7 +199,7 @@ NSE_INDEX_CLOSE = [
 # Our benchmark names → the names in NSE's index file.
 NSE_INDEX_NAMES = {"NIFTY 50": "nifty 50", "NIFTY BANK": "nifty bank", "NIFTY 500": "nifty 500"}
 # NSE series that are company shares or ETFs, best first when a symbol trades in several.
-NSE_SERIES = ["EQ", "BE", "BZ", "SM", "ST"]
+NSE_SERIES = ["EQ", "BE", "BZ", "SM", "ST", "RR", "IV"]
 
 Bar = tuple[float, float, float, float, float]   # open, high, low, close, volume
 
@@ -343,6 +348,57 @@ def session_coverage(frames: dict[str, pd.DataFrame], day: dt.date) -> float:
     return sum(df.index[-1].date() >= day for df in frames.values()) / max(1, len(frames))
 
 
+# NSE series of listed trusts → what Sievr calls them.
+TRUST_SERIES = {"RR": "REIT", "IV": "InvIT"}
+# Held and tracked like shares, but with no company accounts: ETFs, REITs and InvITs.
+NOT_COMPANIES = {"ETF", "REIT", "InvIT"}
+
+
+def add_trusts(stocks: dict[str, dict], rows: list[dict]) -> int:
+    """Adds the REITs and InvITs that traded in an NSE bhavcopy. Returns how many were added."""
+    added = 0
+    for r in rows:
+        series = (r.get("SctySrs") or "").strip()
+        sym = (r.get("TckrSymb") or "").strip()
+        kind = TRUST_SERIES.get(series)
+        if not kind or not sym or sym in stocks:
+            continue
+        stocks[sym] = {"name": (r.get("FinInstrmNm") or sym).strip(), "isin": (r.get("ISIN") or "").strip() or None,
+                       "type": kind, "sector": kind, "industry": kind, "yahooAlt": f"{sym}-{series}.NS"}
+        added += 1
+    return added
+
+
+def settle_trust_tickers(universe: dict[str, dict], prices: dict[str, pd.DataFrame]) -> None:
+    """Yahoo lists some trusts as SYMBOL.NS and others as SYMBOL-RR.NS / -IV.NS: keep whichever has more history."""
+    for info in universe.values():
+        alt = info.pop("yahooAlt", None)
+        if alt and alt in prices and len(prices[alt]) > len(prices.get(info["yahoo"], [])):
+            info["yahoo"] = alt
+
+
+def latest_nse_bhavcopy(today: dt.date | None = None) -> list[dict]:
+    """Rows of NSE's most recent daily bhavcopy, looking back up to 10 days."""
+    import csv
+    import zipfile
+
+    day = today or dt.date.today()
+    for back in range(0, 11):
+        d = day - dt.timedelta(days=back)
+        if d.weekday() >= 5:
+            continue
+        raw = _get_first([u.format(ymd=d.strftime("%Y%m%d")) for u in NSE_BHAVCOPY])
+        if not raw:
+            continue
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                text = z.read(z.namelist()[0]).decode("utf-8", "replace")
+            return list(csv.DictReader(io.StringIO(text)))
+        except Exception as e:  # noqa: BLE001
+            log.warning("NSE bhavcopy for %s unreadable: %s", d, e)
+    return []
+
+
 def load_bse_bhavcopy(today: dt.date | None = None) -> list[dict]:
     """Rows of BSE's most recent daily bhavcopy (every scrip that traded), looking back up to 10 days."""
     import csv
@@ -380,7 +436,8 @@ def merge_bse(stocks: dict[str, dict], rows: list[dict]) -> int:
         isin = (r.get("ISIN") or "").strip()
         sym = (r.get("TckrSymb") or "").strip()
         code = (r.get("FinInstrmId") or "").strip()
-        if isin.startswith("INF") and isin in by_isin:   # an NSE ETF also traded on BSE
+        # An NSE ETF, REIT or InvIT also traded on BSE.
+        if isin in by_isin and (isin.startswith("INF") or stocks[by_isin[isin]].get("type") in NOT_COMPANIES):
             info = stocks[by_isin[isin]]
             if "BSE" not in info["exchanges"]:
                 info["exchanges"] = info["exchanges"] + ["BSE"]
@@ -779,8 +836,8 @@ def main(argv: list[str] | None = None) -> int:
     symbols = sorted(universe)
     if args.limit:
         # Nifty 50 first, then BSE-only companies, so a small test run covers both exchanges.
-        priority = sorted(symbols, key=lambda s: (0 if "NIFTY 50" in memberships.get(s, []) else
-                                                  1 if universe[s].get("exchanges") == ["BSE"] or universe[s].get("type") == "ETF" else 2, s))
+        priority = sorted(symbols, key=lambda s: (0 if "NIFTY 50" in memberships.get(s, []) or universe[s].get("type") in ("REIT", "InvIT") else
+                                                  1 if universe[s].get("exchanges") == ["BSE"] or universe[s].get("type") in NOT_COMPANIES else 2, s))
         symbols = priority[: args.limit]
         universe = {s: universe[s] for s in symbols}
     log.info("universe: %d stocks", len(symbols))
@@ -822,7 +879,14 @@ def main(argv: list[str] | None = None) -> int:
         have = nifty.index[-1].date() if nifty is not None and not nifty.empty else None
         return mark_skipped(f"Yahoo's data ends {have}, before the latest finished session {cutoff}")
     yahoo = {s: universe[s].get("yahoo", s + ".NS") for s in symbols}
-    prices = cap_to(fetch_prices([yahoo[s] for s in symbols]), cutoff)
+    alternates = [universe[s]["yahooAlt"] for s in symbols if universe[s].get("yahooAlt")]
+    prices = cap_to(fetch_prices([yahoo[s] for s in symbols] + alternates), cutoff)
+    settle_trust_tickers(universe, prices)
+    for s in symbols:   # exchange bars are keyed SYMBOL.NS; a trust may be priced under Yahoo's other name
+        yahoo[s] = universe[s].get("yahoo", s + ".NS")
+        if yahoo[s] != s + ".NS" and s + ".NS" in ex_stocks:
+            ex_stocks[yahoo[s]] = ex_stocks[s + ".NS"]
+    prices = {t: df for t, df in prices.items() if t in set(yahoo.values())}
     n = fill_session(prices, ex_stocks, cutoff)
     log.info("Yahoo lacked %s for %d of %d stocks/ETFs; filled from the exchanges' bhavcopies", cutoff, n, len(prices))
     log.info("prices for %d stocks", len(prices))
@@ -838,9 +902,11 @@ def main(argv: list[str] | None = None) -> int:
         cache = read_gz_json(args.cache)
         log.info("fundamentals cache: %d entries", len(cache))
     with_prices = [s for s in symbols if yahoo[s] in prices]
-    etfs = {s for s in with_prices if universe[s].get("type") == "ETF"}
-    log.info("ETFs with prices: %d", len(etfs))
-    with_prices = [s for s in with_prices if s not in etfs]   # no fundamentals or shareholding for ETFs
+    others = {s for s in with_prices if universe[s].get("type") in NOT_COMPANIES}
+    for kind in sorted(NOT_COMPANIES):
+        listed = [s for s in symbols if universe[s].get("type") == kind]
+        log.info("%s with prices: %d of %d", kind, sum(s in others for s in listed), len(listed))
+    with_prices = [s for s in with_prices if s not in others]   # no company accounts or shareholding filings
     missing = sum(1 for s in with_prices if s not in cache)
     refresh_fundamentals(with_prices, cache, max(args.refresh, missing if missing < 3000 else args.refresh), args.budget_minutes * 60, yahoo)
     write_gz_json(args.cache, cache)

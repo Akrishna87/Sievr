@@ -37,8 +37,8 @@ screeners charge for are calculated on the phone from one end-of-day data file t
 - App colours (12 skins with a light or strong background tint), light, dark or pure-black theme, text size and font
 
 **Tracking**
-- Multiple watchlists with custom columns; watch stocks, ETFs and mutual funds (latest NAV and 1-day change)
-- Portfolio X-ray: shares and ETFs; import your NSDL/CDSL demat statement PDF (all demat accounts at once) or a broker report (Zerodha, Groww, Upstox…), see gains, sector and cap mix, weighted P/E and ROE,
+- Multiple watchlists with custom columns; watch stocks, ETFs, REITs, InvITs and mutual funds (latest NAV and 1-day change)
+- Portfolio X-ray: shares, ETFs, REITs and InvITs; import your NSDL/CDSL demat statement PDF (all demat accounts at once) or a broker report (Zerodha, Groww, Upstox…), see gains, sector and cap mix, weighted P/E and ROE,
   expected dividends, concentration and red flags (pledges, distress, over-concentration)
 - Mutual funds: import your CAS statement PDF (CAMS, KFintech, MF Central, NSDL or CDSL; read on the phone, never
   uploaded) or add funds by name (a holdings CSV works too) with units and amount invested; values refresh with AMFI's
@@ -55,7 +55,7 @@ screeners charge for are calculated on the phone from one end-of-day data file t
 ```
 pipeline/          Python, runs on GitHub Actions every weekday 19:15 IST
   build_mf.py         mutual fund NAVs from AMFI (nightly, own workflow)
-  build_snapshot.py   NSE listings (shares and ETFs) + index lists, BSE's daily bhavcopy (for BSE-only companies and BSE codes),
+  build_snapshot.py   NSE listings (shares, ETFs, REITs, InvITs) + index lists, BSE's daily bhavcopy (for BSE-only companies and BSE codes),
                       Yahoo Finance prices and fundamentals
   shareholding.py     quarterly shareholding patterns from NSE's XBRL filings
                       → snapshot.json.gz on the data-latest release (~5–10 MB)

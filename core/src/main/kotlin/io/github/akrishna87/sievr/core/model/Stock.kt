@@ -17,6 +17,10 @@ class Stock(
     val bseOnly: Boolean get() = "NSE" !in exchanges
     /** Exchange traded funds: held and tracked like shares, but left out of company screens. */
     val isEtf: Boolean get() = data.type == "ETF"
+    /** Real estate and infrastructure investment trusts. */
+    val isTrust: Boolean get() = data.type == "REIT" || data.type == "InvIT"
+    /** A company's shares: only these take part in screens and company rankings. */
+    val isCompany: Boolean get() = !isEtf && !isTrust
 
     operator fun get(metricId: String): Double? = metrics[metricId]
 
