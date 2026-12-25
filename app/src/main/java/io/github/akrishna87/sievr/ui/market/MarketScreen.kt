@@ -105,7 +105,6 @@ private fun MarketBody(market: Market) {
     val app = SievrApp.instance
     val mf by app.mf.state.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(st.asset) { if (st.asset == Asset.FUNDS) app.mf.start() }
-    var fundInfo by remember { mutableStateOf<io.github.akrishna87.sievr.core.mf.MfScheme?>(null) }
     val moverList = remember(market, st.asset, st.kind, st.period, st.cap, st.count, st.sort, st.desc) {
         if (st.asset == Asset.FUNDS) emptyList() else stockMovers(market, st)
     }
@@ -152,7 +151,7 @@ private fun MarketBody(market: Market) {
                         Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                items(fundList, key = { "f" + it.code }) { s -> FundMoverRow(s) { fundInfo = s } }
+                items(fundList, key = { "f" + it.code }) { s -> FundMoverRow(s) { nav.fund(s.code) } }
             }
         } else {
             if (moverList.isEmpty()) item {
@@ -184,15 +183,6 @@ private fun MarketBody(market: Market) {
                     }
                 }
             }
-        }
-    }
-    fundInfo?.let { s ->
-        val user by app.user.data.collectAsStateWithLifecycle()
-        val list = user.watchlists.first()
-        val watched = s.code in list.funds
-        io.github.akrishna87.sievr.ui.watchlist.FundInfoDialog(s, onDismiss = { fundInfo = null },
-            actionLabel = if (watched) "Remove from ${list.name}" else "Add to ${list.name}") {
-            app.user.toggleWatchFund(s.code, list.id); fundInfo = null
         }
     }
 }

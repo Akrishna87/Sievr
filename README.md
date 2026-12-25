@@ -33,6 +33,9 @@ screeners charge for are calculated on the phone from one end-of-day data file t
 - Voice search (mic) in every search box: stocks, ETFs, mutual funds, metrics and plain-English screens
 - Tick several results to add them at once: watchlists, comparisons (up to four) and portfolio holdings (asked one by one)
 
+**Fund pages**
+- Tap any fund for its NAV chart, returns, size (AUM), expense ratio, manager, rating, risk and similar funds
+
 **Looks**
 - App colours (12 skins with a light or strong background tint), light, dark or pure-black theme, text size and font
 

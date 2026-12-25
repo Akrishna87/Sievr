@@ -65,7 +65,6 @@ fun WatchlistScreen() {
     // 0 everything, 1 stocks, 2 ETFs, 3 mutual funds
     var kind by rememberSaveable { mutableStateOf(0) }
     var addingFund by remember { mutableStateOf(false) }
-    var fundInfo by remember { mutableStateOf<io.github.akrishna87.sievr.core.mf.MfScheme?>(null) }
     val app = SievrApp.instance
     val mf by app.mf.state.collectAsStateWithLifecycle()
     // Fund NAVs load only when someone watches or holds a fund.
@@ -160,7 +159,7 @@ fun WatchlistScreen() {
                                 Modifier.padding(16.dp), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                         } else items(list.funds, key = { "mf$it" }) { code ->
                             val s = byCode[code]
-                            FundWatchRow(s, code, onOpen = { fundInfo = s }, onRemove = { store.toggleWatchFund(code, list.id) })
+                            FundWatchRow(s, code, onOpen = { nav.fund(code) }, onRemove = { store.toggleWatchFund(code, list.id) })
                         }
                     }
                 }
@@ -184,7 +183,6 @@ fun WatchlistScreen() {
                 addingFund = false
             })
     }
-    fundInfo?.let { s -> FundInfoDialog(s, onDismiss = { fundInfo = null }) { store.toggleWatchFund(s.code, list.id); fundInfo = null } }
     if (columns) MetricPicker("Add a column", onDismiss = { columns = false }, exclude = user.watchColumns.toSet(), includePatterns = false) { m ->
         store.update { it.copy(watchColumns = it.watchColumns + m.id) }
         columns = false
@@ -235,31 +233,6 @@ private fun FundWatchRow(s: io.github.akrishna87.sievr.core.mf.MfScheme?, code: 
         }
     }
     androidx.compose.material3.HorizontalDivider()
-}
-
-@Composable
-internal fun FundInfoDialog(s: io.github.akrishna87.sievr.core.mf.MfScheme, onDismiss: () -> Unit, actionLabel: String = "Remove from list", onAction: () -> Unit) {
-    val ty = androidx.compose.material3.MaterialTheme.typography
-    val F = io.github.akrishna87.sievr.ui.components.Fmt
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(s.name, style = ty.titleMedium) },
-        text = {
-            Column {
-                Text("NAV ${F.nav(s.nav)} on ${F.isoDate(s.date)}", style = ty.bodyLarge)
-                s.prevNav?.let { p ->
-                    Text("Previous ${F.nav(p)}" + (s.prevDate?.let { " on ${F.isoDate(it)}" } ?: "") + " · " + F.percent(s.dayChangePercent, true, 2),
-                        style = ty.bodyMedium, color = io.github.akrishna87.sievr.ui.components.changeColor(s.dayChangePercent))
-                }
-                Text("\n${s.assetClass} · ${s.subCategory}" + (if (s.amc.isNotBlank()) "\n${s.amc}" else ""), style = ty.bodySmall)
-                if (s.isin.isNotEmpty()) Text("ISIN ${s.isin.joinToString(", ")} · AMFI code ${s.code}", style = ty.bodySmall)
-                Text("\nTo track your units and gains, add it under Portfolio → Mutual funds.", style = ty.bodySmall,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        dismissButton = { TextButton(onClick = onAction) { Text(actionLabel) } },
-    )
 }
 
 internal object WatchIcons {

@@ -180,6 +180,9 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
                     composable(Routes.ABOUT) { AboutScreen() }
                     composable(Routes.FORMULA_HELP) { FormulaHelpScreen() }
                     composable(Routes.SECTORS) { SectorsScreen() }
+                    composable(Routes.FUND, arguments = listOf(navArgument("code") { type = NavType.IntType })) {
+                        io.github.akrishna87.sievr.ui.portfolio.FundScreen(it.arguments?.getInt("code") ?: 0)
+                    }
                 }
             }
         }

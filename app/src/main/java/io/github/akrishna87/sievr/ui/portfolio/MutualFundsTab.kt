@@ -74,6 +74,7 @@ fun MutualFundsTab(view: String, members: List<Member>, target: String, groupNam
     val app = SievrApp.instance
     val mf by app.mf.state.collectAsStateWithLifecycle()
     val user by app.user.data.collectAsStateWithLifecycle()
+    val nav = io.github.akrishna87.sievr.ui.LocalNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var searching by remember { mutableStateOf(false) }
@@ -198,8 +199,9 @@ fun MutualFundsTab(view: String, members: List<Member>, target: String, groupNam
             item { Actions(onAdd = onAdd, onPdf = onImport, onCsv = onImport, onHowTo = { howTo = true }) }
             item { SectionHeader("Funds (${report.positions.size})") }
             items(report.positions, key = { it.holding.code }) { p ->
-                FundRow(p, cagr = if (family) null else Growth.cagr(p.holding.invested, p.value, Growth.parse(p.holding.since))) {
-                    if (!family) editing = p.scheme to p.holding
+                FundRow(p, cagr = if (family) null else Growth.cagr(p.holding.invested, p.value, Growth.parse(p.holding.since)),
+                    onEdit = if (family) null else ({ editing = p.scheme to p.holding })) {
+                    nav.fund(p.holding.code)
                 }
             }
             if (report.missing.isNotEmpty()) item {
@@ -402,8 +404,9 @@ private fun Actions(onAdd: () -> Unit, onPdf: () -> Unit, onCsv: () -> Unit, onH
 }
 
 @Composable
-private fun FundRow(p: MutualFunds.Position, cagr: Double?, onClick: () -> Unit) {
+private fun FundRow(p: MutualFunds.Position, cagr: Double?, onEdit: (() -> Unit)?, onClick: () -> Unit) {
     io.github.akrishna87.sievr.ui.components.HoldingRow(
+        trailing = onEdit?.let { edit -> { androidx.compose.material3.TextButton(onClick = edit) { Text("Edit") } } },
         title = p.name,
         detail = "${Fmt.units(p.holding.units)} units · NAV ${p.scheme?.let { Fmt.nav(it.nav) } ?: "—"}" +
             (p.averageNav?.let { " · avg ${Fmt.nav(it)}" } ?: ""),

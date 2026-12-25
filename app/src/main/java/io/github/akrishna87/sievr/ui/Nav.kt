@@ -20,6 +20,7 @@ object Routes {
     const val ABOUT = "about"
     const val FORMULA_HELP = "formula-help"
     const val SECTORS = "sectors"
+    const val FUND = "fund/{code}"
 }
 
 /** The screen being edited or backtested; passed in memory because it can be large. */
@@ -32,6 +33,7 @@ object ScreenDraft {
 class Navigator(private val nav: NavHostController) {
     fun back() { nav.popBackStack() }
     fun stock(symbol: String) = nav.navigate("stock/" + Uri.encode(symbol))
+    fun fund(code: Int) = nav.navigate("fund/$code")
     fun screen(screen: Screen, saved: Boolean) {
         ScreenDraft.screen = screen
         ScreenDraft.saved = saved
