@@ -162,6 +162,9 @@ fun FundScreen(code: Int) {
                 item { ChangesSection(p, code, side) }
                 if (p.holdings.isNotEmpty()) {
                     item { SectionHeader(if (allHoldings) "All ${p.holdings.size} holdings" else "Top holdings") }
+                    if (allHoldings && p.holdings.size > 10) item {
+                        TextButton(onClick = { allHoldings = false }, side) { Text("Show top 10") }
+                    }
                     items(if (allHoldings) p.holdings else p.holdings.take(10)) { h ->
                         Row(side.fillMaxWidth().padding(vertical = 8.dp)) {
                             Column(Modifier.weight(1f)) {
@@ -261,7 +264,10 @@ private fun ChangesSection(p: FundPortfolio, code: Int, side: Modifier) {
     SectionHeader("Changes since ${monthName(before)}")
     Column(side) {
         val c = changes
-        if (!asked) OutlinedButton(onClick = { asked = true }) { Text("Show what was bought and sold") }
+        OutlinedButton(onClick = { asked = !asked; all = false }) {
+            Text(if (asked) "Hide changes" else "Show what was bought and sold")
+        }
+        if (!asked) Unit
         else if (c == null) Text(note, Modifier.clickable { attempt++ }.padding(vertical = 8.dp), style = ty.bodySmall, color = muted)
         else {
             val groups = listOf("Added" to c.added, "Removed" to c.removed, "Increased" to c.increased, "Reduced" to c.reduced)
@@ -272,6 +278,7 @@ private fun ChangesSection(p: FundPortfolio, code: Int, side: Modifier) {
                 }
             }
             val list = groups[kind].second
+            if (all && list.size > 10) TextButton(onClick = { all = false }) { Text("Show top 10") }
             if (list.isEmpty()) Text("None.", Modifier.padding(vertical = 8.dp), style = ty.bodySmall, color = muted)
             (if (all) list else list.take(10)).forEach { h ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
