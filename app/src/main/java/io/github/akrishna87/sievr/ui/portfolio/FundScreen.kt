@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.akrishna87.sievr.SievrApp
 import io.github.akrishna87.sievr.core.mf.FundDetails
+import io.github.akrishna87.sievr.core.mf.FundPortfolio
+import io.github.akrishna87.sievr.ui.components.BarList
+import androidx.compose.material3.TextButton
 import io.github.akrishna87.sievr.core.mf.NavHistory
 import io.github.akrishna87.sievr.data.FundInfo
 import io.github.akrishna87.sievr.ui.LocalNav
@@ -72,6 +75,15 @@ fun FundScreen(code: Int) {
         } catch (e: CancellationException) { throw e } catch (e: Exception) { detailsNote = "Couldn't load fund details. Check your connection." }
     }
     var months by rememberSaveable { mutableStateOf(12) }
+    var portfolio by remember(code) { mutableStateOf<FundPortfolio?>(null) }
+    var portfolioNote by remember(code) { mutableStateOf("Loading holdings…") }
+    var allHoldings by rememberSaveable(code) { mutableStateOf(false) }
+    LaunchedEffect(code) {
+        try {
+            portfolio = FundInfo.portfolio(code)
+            if (portfolio == null) portfolioNote = "No holdings are published for this fund."
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { portfolioNote = "Couldn't load holdings. Check your connection." }
+    }
 
     Scaffold(topBar = {
         TopAppBar(title = { Text("Mutual fund") }, navigationIcon = {
@@ -120,6 +132,53 @@ fun FundScreen(code: Int) {
                 MetricGrid(listOf("Units" to Fmt.units(units), "Invested" to Fmt.price(invested),
                     "Current value" to Fmt.price(s?.let { units * it.nav })))
             }
+            val p = portfolio
+            if (p == null) item {
+                SectionHeader("Assets and holdings")
+                Text(portfolioNote, side, style = ty.bodySmall, color = muted)
+            } else {
+                val asOf = monthName(p.month)
+                item {
+                    SectionHeader("Asset split")
+                    Column(side) {
+                        BarList(p.assets, { Fmt.percent(it, decimals = 1) })
+                        Text("As of $asOf" + if (p.lookThrough) ", looking through to what its funds hold" else "",
+                            style = ty.labelSmall, color = muted)
+                    }
+                }
+                if (p.companySizes.isNotEmpty()) item {
+                    SectionHeader("By company size")
+                    Column(side) { BarList(p.companySizes, { Fmt.percent(it, decimals = 1) }) }
+                }
+                if (p.sectors.isNotEmpty()) item {
+                    SectionHeader("Top sectors")
+                    Column(side) { BarList(p.sectors.take(8), { Fmt.percent(it, decimals = 1) }) }
+                }
+                if (p.holdings.isNotEmpty()) {
+                    item { SectionHeader(if (allHoldings) "All ${p.holdings.size} holdings" else "Top holdings") }
+                    items(if (allHoldings) p.holdings else p.holdings.take(10)) { h ->
+                        Row(side.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(h.name, style = ty.bodyMedium)
+                                (h.industry ?: h.asset)?.let { Text(it, style = ty.bodySmall, color = muted) }
+                            }
+                            Text(Fmt.percent(h.weight, decimals = 2), Modifier.padding(start = 12.dp), style = ty.bodyMedium)
+                        }
+                        HorizontalDivider()
+                    }
+                    if (p.holdings.size > 10) item {
+                        TextButton(onClick = { allHoldings = !allHoldings }, side) {
+                            Text(if (allHoldings) "Show top 10" else "Show all ${p.holdings.size}")
+                        }
+                    }
+                }
+                item {
+                    val open = LocalUriHandler.current
+                    TextButton(onClick = { runCatching { open.openUri("https://capitalfriends.in") } }, side) {
+                        Text("Data: Capital Friends (CC BY 4.0)")
+                    }
+                }
+            }
             val d = details
             if (d == null) item { Text(detailsNote, side.padding(vertical = 16.dp), style = ty.bodySmall, color = muted) }
             else {
@@ -142,13 +201,10 @@ fun FundScreen(code: Int) {
                         d.objective?.let { Text(it, style = ty.bodySmall, color = muted, modifier = Modifier.padding(top = 8.dp)) }
                     }
                 }
-                item {
-                    val open = LocalUriHandler.current
-                    SectionHeader("Assets and holdings")
-                    Column(side) {
-                        Text("The split across shares, debt and cash, and the list of companies held, are in the fund house's monthly factsheet.",
-                            style = ty.bodySmall, color = muted)
-                        d.documentsUrl?.let { url -> OutlinedButton(onClick = { runCatching { open.openUri(url) } }) { Text("Open fund documents") } }
+                d.documentsUrl?.let { url ->
+                    item {
+                        val open = LocalUriHandler.current
+                        OutlinedButton(onClick = { runCatching { open.openUri(url) } }, side) { Text("Open fund documents") }
                     }
                 }
                 if (d.peers.isNotEmpty()) {
@@ -175,3 +231,8 @@ fun FundScreen(code: Int) {
         }
     }
 }
+
+/** "2026-11" → "November 2026". */
+private fun monthName(month: String): String = runCatching {
+    java.time.YearMonth.parse(month).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.US))
+}.getOrDefault(month)

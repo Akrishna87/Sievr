@@ -1,6 +1,7 @@
 package io.github.akrishna87.sievr.data
 
 import io.github.akrishna87.sievr.core.mf.FundDetails
+import io.github.akrishna87.sievr.core.mf.FundPortfolio
 import io.github.akrishna87.sievr.core.mf.MfScheme
 import io.github.akrishna87.sievr.core.mf.NavHistory
 import java.util.concurrent.ConcurrentHashMap
@@ -26,6 +27,19 @@ object FundInfo {
         }
         if (found == null) failure?.let { throw it }
         found?.also { details[s.code] = it }
+    }
+
+    private const val HOLDINGS = "https://jagadeeshkmanne.github.io/capital-friends-india-mf-data/v1/"
+    private val portfolios = ConcurrentHashMap<Int, FundPortfolio>()
+
+    /** Null when no holdings are published for this fund. Throws if the source couldn't be reached. */
+    suspend fun portfolio(code: Int): FundPortfolio? = portfolios[code] ?: withContext(Dispatchers.IO) {
+        try {
+            val path = FundPortfolio.schemePath(String(Http.get(HOLDINGS + "latest/funds/$code.json"))) ?: return@withContext null
+            FundPortfolio.parse(String(Http.get(HOLDINGS + path)))?.also { portfolios[code] = it }
+        } catch (e: java.io.IOException) {
+            if (e.message?.startsWith("HTTP 404") == true) null else throw e
+        }
     }
 
     suspend fun history(code: Int): NavHistory = histories[code] ?: withContext(Dispatchers.IO) {
