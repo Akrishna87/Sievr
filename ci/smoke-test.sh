@@ -7,6 +7,9 @@ mkdir -p "$out"
 adb wait-for-device
 adb install -r "$apk" || exit 1
 adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS || true
+# The emulator's Pixel Launcher often freezes on CI machines and its pop-up covers the app. Hide system error
+# pop-ups; Sievr's own crashes and freezes are still caught from the log at the end.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -n $pkg/.MainActivity
 
@@ -114,6 +117,11 @@ echo "App lock: asked, unlocked, locked again."
 if crashed; then
   echo "=== The app crashed ==="
   adb logcat -d | grep -A40 "FATAL EXCEPTION" | head -80
+  exit 1
+fi
+if adb logcat -d | grep -q "ANR in $pkg"; then
+  echo "=== The app stopped responding ==="
+  adb logcat -d | grep -A40 "ANR in $pkg" | head -60
   exit 1
 fi
 echo "No crashes. Screens saved to $out"
