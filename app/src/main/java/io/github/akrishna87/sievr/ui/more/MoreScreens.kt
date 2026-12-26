@@ -600,10 +600,13 @@ private fun AppLockSetting(on: Boolean, onChange: (Boolean) -> Unit) {
         Switch(on, { wanted ->
             if (wanted && !io.github.akrishna87.sievr.AppLock.canLock(context)) noScreenLock = true
             else {
-                // Whoever turns it on is already in; it applies from the next time.
-                io.github.akrishna87.sievr.AppLock.unlock()
                 noScreenLock = false
                 onChange(wanted)
+                // Ask straight away, so it's clear the lock works.
+                if (wanted) {
+                    io.github.akrishna87.sievr.AppLock.lock()
+                    context.startActivity(android.content.Intent(context, io.github.akrishna87.sievr.LockActivity::class.java))
+                }
             }
         })
     }

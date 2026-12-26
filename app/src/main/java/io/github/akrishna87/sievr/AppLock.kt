@@ -17,12 +17,16 @@ object AppLock {
     private var visible = 0
     private var leftAt = 0L
 
-    /** Short trips (picking a file, rotating the phone) don't ask again. */
-    private const val GRACE_MS = 30_000L
+    /** A quick glance elsewhere or a rotation doesn't ask again. */
+    private const val GRACE_MS = 5_000L
 
     fun unlock() {
         locked = false
         leftAt = 0L
+    }
+
+    fun lock() {
+        locked = true
     }
 
     /** Only lock when the phone has a screen lock to unlock with, so a restored setting can't shut anyone out. */

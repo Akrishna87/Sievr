@@ -60,6 +60,51 @@ tap Screens; sleep 2; tap "Magic Formula" && shot 04-magic-formula 4
 tap "Back"; sleep 1; tap Market; sleep 2
 tap "Search stocks" && sleep 2 && adb shell input text "RELIANCE" && sleep 2 && tap "RELIANCE" 2 && shot 05-stock 4
 
+# App lock: set a PIN, turn the lock on (it must ask at once), unlock, leave, and come back to a locked app.
+locked_screen() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -qE "Sievr is locked|Unlock Sievr"
+}
+enter_pin() { sleep 3; adb shell input text 1234; adb shell input keyevent 66; sleep 4; }
+# Taps the switch on the same row as the text "App lock", scrolling Settings until it shows.
+tap_lock_switch() {
+  for _ in 1 2 3 4 5 6 7 8; do
+    dismiss_anr
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    local xy; xy=$(adb shell cat /sdcard/ui.xml | python3 -c '
+import re, sys
+nodes = re.findall(r"<node [^>]*>", sys.stdin.read())
+box = lambda n: [int(v) for v in re.findall(r"\d+", re.search(r"bounds=\"([^\"]*)\"", n).group(1))]
+label = [box(n) for n in nodes if "text=\"App lock\"" in n]
+switches = [box(n) for n in nodes if "checkable=\"true\"" in n]
+if label and switches:
+    y = label[0][1]
+    s = min(switches, key=lambda b: abs((b[1] + b[3]) / 2 - y))
+    if abs((s[1] + s[3]) / 2 - y) < 200: print((s[0] + s[2]) // 2, (s[1] + s[3]) // 2)
+')
+    if [ -n "$xy" ]; then adb shell input tap $xy; return 0; fi
+    adb shell input swipe 540 1700 540 900 300; sleep 2
+  done
+  return 1
+}
+adb shell am force-stop $pkg
+adb shell locksettings set-pin 1234
+adb shell am start -n $pkg/.MainActivity; sleep 8
+tap More; sleep 2; tap Settings; sleep 2
+tap_lock_switch || { shot 06-no-lock-switch 1; echo "=== Couldn't find the App lock switch ==="; exit 1; }
+sleep 3
+locked_screen || { shot 06-lock-missing 1; echo "=== Turning on App lock didn't ask to unlock ==="; exit 1; }
+shot 06-lock-prompt 1
+enter_pin
+locked_screen && { shot 06-still-locked 1; echo "=== The PIN didn't unlock the app ==="; exit 1; }
+adb shell input keyevent 3; sleep 9
+adb shell am start -n $pkg/.MainActivity; sleep 5
+locked_screen || { shot 07-not-locked 1; echo "=== The app didn't lock again after being left ==="; exit 1; }
+shot 07-locked-again 1
+enter_pin
+locked_screen && { echo "=== The PIN didn't unlock the app the second time ==="; exit 1; }
+echo "App lock: asked, unlocked, locked again."
+
 if crashed; then
   echo "=== The app crashed ==="
   adb logcat -d | grep -A40 "FATAL EXCEPTION" | head -80
