@@ -127,14 +127,14 @@ fun SipScreen() {
         val next = d?.let { Sips.nextDate(it, LocalDate.now()) }
         AlertDialog(
             onDismissRequest = { chosen = null },
-            title = { Text(scheme.name, style = ty.titleMedium) },
+            title = { Text(scheme.name, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column {
                     OutlinedTextField(amount, { amount = it }, label = { Text("Amount a month (₹)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(day, { day = it }, label = { Text("Day of the month (1–31)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    next?.let { Text("First one counted: ${Fmt.isoDate(it.toString())}", Modifier.padding(top = 8.dp), style = ty.bodySmall) }
+                    next?.let { Text("First one counted: ${Fmt.isoDate(it.toString())}", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall) }
                 }
             },
             confirmButton = {
