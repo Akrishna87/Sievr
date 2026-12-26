@@ -24,6 +24,8 @@ object Routes {
     const val OVERLAP = "overlap"
     const val NET_WORTH = "net-worth"
     const val SIPS = "sips"
+    const val TAX = "capital-gains"
+    const val PAYOUTS = "payouts"
 }
 
 /** The screen being edited or backtested; passed in memory because it can be large. */

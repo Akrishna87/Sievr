@@ -63,6 +63,8 @@ data class StockData(
     val fin: List<AnnualFinancials> = emptyList(),
     /** Shareholding pattern, when the source has it. */
     val holding: Shareholding? = null,
+    /** Recent dividends and distributions as [epoch day of the ex-date, ₹ per share], oldest first. */
+    val div: List<List<Double>> = emptyList(),
 )
 
 /** One financial year's figures. Amounts are in ₹ crore; [eps] is in ₹ per share. */

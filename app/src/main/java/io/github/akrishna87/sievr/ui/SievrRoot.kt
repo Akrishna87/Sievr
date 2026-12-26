@@ -193,6 +193,8 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
                     composable(Routes.FORMULA_HELP) { FormulaHelpScreen() }
                     composable(Routes.SECTORS) { SectorsScreen() }
                     composable(Routes.NET_WORTH) { io.github.akrishna87.sievr.ui.portfolio.NetWorthScreen() }
+                    composable(Routes.TAX) { io.github.akrishna87.sievr.ui.portfolio.TaxScreen() }
+                    composable(Routes.PAYOUTS) { io.github.akrishna87.sievr.ui.portfolio.PayoutScreen() }
                     composable(Routes.SIPS) { io.github.akrishna87.sievr.ui.portfolio.SipScreen() }
                     composable(Routes.OVERLAP) { io.github.akrishna87.sievr.ui.portfolio.OverlapScreen() }
                     composable(Routes.FUND, arguments = listOf(navArgument("code") { type = NavType.IntType })) {

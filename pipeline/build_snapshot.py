@@ -505,7 +505,7 @@ def fetch_prices(tickers: list[str], period: str = "7y", batch: int = 150) -> di
         chunk = tickers[i:i + batch]
         for attempt in range(3):
             try:
-                df = yf.download(chunk, period=period, interval="1d", group_by="ticker", auto_adjust=True,
+                df = yf.download(chunk, period=period, interval="1d", group_by="ticker", auto_adjust=True, actions=True,
                                  threads=True, progress=False)
                 break
             except Exception as e:  # noqa: BLE001
@@ -518,9 +518,10 @@ def fetch_prices(tickers: list[str], period: str = "7y", batch: int = 150) -> di
                 sub = df[t] if isinstance(df.columns, pd.MultiIndex) else df
             except KeyError:
                 continue
-            sub = sub.dropna(how="all")
+            prices_only = [c for c in ["Open", "High", "Low", "Close", "Volume"] if c in sub]
+            sub = sub.dropna(subset=prices_only, how="all")
             if len(sub) and "Close" in sub:
-                out[t] = sub[["Open", "High", "Low", "Close", "Volume"]].copy()
+                out[t] = sub[prices_only + (["Dividends"] if "Dividends" in sub else [])].copy()
         log.info("prices %d/%d", min(i + batch, len(tickers)), len(tickers))
         time.sleep(1)
     return out
@@ -549,6 +550,15 @@ def weekly_closes(df: pd.DataFrame) -> pd.Series:
     return df["Close"].dropna().resample("W-FRI").last().dropna()
 
 
+def payouts(df: pd.DataFrame, days: int = 400) -> list[list[float]]:
+    """Dividends and distributions of the last year or so as [epoch day of the ex-date, ₹ per share]."""
+    if "Dividends" not in df:
+        return []
+    paid = df["Dividends"].fillna(0)
+    since = df.index[-1] - pd.Timedelta(days=days)
+    return [[epoch_day(d), round(float(v), 4)] for d, v in paid[(paid > 0) & (paid.index > since)].items()]
+
+
 def price_record(df: pd.DataFrame, daily_dates: pd.DatetimeIndex, weekly_dates: pd.DatetimeIndex) -> dict | None:
     df = df.dropna(subset=["Close"])
     if df.empty or df.index[-1] < daily_dates[-1] - pd.Timedelta(days=14):
@@ -559,7 +569,7 @@ def price_record(df: pd.DataFrame, daily_dates: pd.DatetimeIndex, weekly_dates: 
     ohlc = [[r2(r.Open), r2(r.High), r2(r.Low), r2(r.Close)] for r in tail.itertuples()]
     ohlc = [b for b in ohlc if None not in b]
     weekly = aligned(weekly_closes(df), weekly_dates)
-    return {"c": closes, "v": vols, "ohlc": ohlc, "w": weekly}
+    return {"c": closes, "v": vols, "ohlc": ohlc, "w": weekly, "div": payouts(df)}
 
 
 # ----------------------------------------------------------------------------- fundamentals

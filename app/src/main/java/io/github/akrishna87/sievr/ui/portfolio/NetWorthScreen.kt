@@ -109,6 +109,14 @@ fun NetWorthScreen() {
                     }
                     item { WorthChart(WorthHistory.series(user.worthHistory, ids), side) }
                     item {
+                        Row(side.fillMaxWidth()) {
+                            androidx.compose.material3.OutlinedButton(onClick = { nav.go(io.github.akrishna87.sievr.ui.Routes.PAYOUTS) },
+                                Modifier.weight(1f).padding(end = 4.dp)) { Text("Payouts") }
+                            androidx.compose.material3.OutlinedButton(onClick = { nav.go(io.github.akrishna87.sievr.ui.Routes.TAX) },
+                                Modifier.weight(1f).padding(start = 4.dp)) { Text("Capital gains") }
+                        }
+                    }
+                    item {
                         SectionHeader("Where it is")
                         Column(side) { BarList(parts.map { it.label to it.value / total.value * 100 }, { Fmt.percent(it, decimals = 1) }) }
                     }
