@@ -146,6 +146,9 @@ jobs:
             --arg sha "$(sha256sum out/Sievr.apk | cut -d' ' -f1)" --argjson size "$(stat -c %s out/Sievr.apk)" \
             --arg notes "$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]')" \
             '{versionCode: $code, versionName: $name, apk: "Sievr.apk", sha256: $sha, size: $size, notes: $notes}' > out/version.json
+          # Android blanks screenshots of its unlock prompt, and GitHub rejects an empty upload. Drop those
+          # before the old release is deleted, so a bad screenshot can't leave people with no download.
+          find screens -name '*.png' -empty -delete
           gh release delete app-latest --cleanup-tag --yes || true
           gh release create app-latest out/Sievr.apk out/version.json screens/*.png \
             --target "$GITHUB_SHA" \
