@@ -86,6 +86,8 @@ data class UserData(
     val dailyDigest: Boolean = true,
     /** Send a notification when a new version of the app is released. */
     val updateAlerts: Boolean = true,
+    /** Ask for the phone's fingerprint or PIN to open the app. */
+    val appLock: Boolean = false,
     val acceptedDisclaimer: Boolean = false,
     /** Snapshot (generatedAt) that alerts were last evaluated for. */
     val alertsCheckedFor: String = "",

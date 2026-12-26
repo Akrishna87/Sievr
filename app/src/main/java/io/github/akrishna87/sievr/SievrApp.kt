@@ -26,6 +26,7 @@ class SievrApp : Application() {
         updates = UpdateChecker(this)
         mf = MfRepository(this)
         Notifier.createChannels(this)
+        AppLock.watch(this)
         DailyUpdateWorker.schedule(this)
     }
 

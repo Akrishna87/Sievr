@@ -71,6 +71,7 @@ fun PortfolioScreen() {
     val store = SievrApp.instance.user
     val user by store.data.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val nav = LocalNav.current
     var picking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Pair<String, Holding?>?>(null) }
     var stockQueue by remember { mutableStateOf(listOf<String>()) }
@@ -144,6 +145,7 @@ fun PortfolioScreen() {
 
     FolderSkin(group.color, group.tint) { Scaffold(topBar = {
         TopAppBar(title = { Text("Portfolio") }, actions = {
+            TextButton(onClick = { nav.go(io.github.akrishna87.sievr.ui.Routes.NET_WORTH) }) { Text("Net worth") }
             if (tab != 2) {
                 IconButton(onClick = launchImport) { Icon(Icons.Default.FileUpload, "Import a statement PDF or broker report") }
                 IconButton(onClick = launchImport) { Icon(Icons.Default.Description, "Import broker report (Excel or CSV)") }

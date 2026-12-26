@@ -1,6 +1,7 @@
 package io.github.akrishna87.sievr
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         pendingSymbol.value = intent?.getStringExtra(EXTRA_SYMBOL)
         setContent { SievrRoot(pendingSymbol) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (AppLock.needed(this)) startActivity(Intent(this, LockActivity::class.java))
+        // The recent-apps preview shouldn't show the portfolio when the lock is on.
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!SievrApp.instance.user.data.value.appLock)
     }
 
     override fun onNewIntent(intent: Intent) {

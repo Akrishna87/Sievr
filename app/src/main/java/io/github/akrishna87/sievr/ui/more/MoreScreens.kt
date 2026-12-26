@@ -1,5 +1,6 @@
 package io.github.akrishna87.sievr.ui.more
 
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -90,6 +91,7 @@ fun MoreScreen() {
     val state by market.state.collectAsStateWithLifecycle()
     Scaffold(topBar = { TopAppBar(title = { Text("More") }) }) { padding ->
         LazyColumn(Modifier.padding(padding)) {
+            item { MoreItem(Icons.Default.AccountBalanceWallet, "Net worth", "Shares, ETFs, trusts and funds in one total") { nav.go(Routes.NET_WORTH) } }
             item { MoreItem(Icons.Default.Notifications, "Alerts", "Price, RSI and 52-week alerts; screen alerts") { nav.go(Routes.ALERTS) } }
             item { MoreItem(Icons.AutoMirrored.Filled.CompareArrows, "Compare stocks", "Up to four side by side") { nav.compare() } }
             item { MoreItem(Icons.Default.ViewModule, "Sectors", "Performance by sector over 1 day to 1 year") { nav.go(Routes.SECTORS) } }
@@ -333,6 +335,8 @@ fun SettingsScreen() {
                 }
                 Switch(user.dailyDigest, { v -> store.update { it.copy(dailyDigest = v) } })
             }
+            Spacer(Modifier.height(16.dp))
+            AppLockSetting(user.appLock) { on -> store.update { it.copy(appLock = on) } }
             Spacer(Modifier.height(16.dp))
             AppUpdates(user.updateAlerts) { on -> store.update { it.copy(updateAlerts = on) } }
             Spacer(Modifier.height(16.dp))
@@ -580,4 +584,29 @@ private fun AppUpdates(on: Boolean, onChange: (Boolean) -> Unit) {
         }) { Text("Check now") }
     }
     note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+}
+
+/** The app lock switch. It needs a screen lock on the phone, which is what does the unlocking. */
+@Composable
+private fun AppLockSetting(on: Boolean, onChange: (Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var noScreenLock by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("App lock", style = MaterialTheme.typography.titleSmall)
+            Text("Ask for your fingerprint or phone PIN to open Sievr", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(on, { wanted ->
+            if (wanted && !io.github.akrishna87.sievr.AppLock.canLock(context)) noScreenLock = true
+            else {
+                // Whoever turns it on is already in; it applies from the next time.
+                io.github.akrishna87.sievr.AppLock.unlock()
+                noScreenLock = false
+                onChange(wanted)
+            }
+        })
+    }
+    if (noScreenLock) Text("Set a screen lock (PIN, pattern or fingerprint) in your phone's settings first.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }
