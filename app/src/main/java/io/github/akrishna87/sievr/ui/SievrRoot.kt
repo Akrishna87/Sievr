@@ -85,7 +85,12 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { app.market.start() }
     }
-    LaunchedEffect(Unit) { app.updates.check() }
+    // Same for new versions of the app.
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            io.github.akrishna87.sievr.work.DailyUpdateWorker.checkForUpdate(app)
+        }
+    }
     val update by app.updates.available.collectAsStateWithLifecycle()
 
     // Run alerts once new data has loaded while the app is open.
