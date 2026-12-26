@@ -29,7 +29,10 @@ dismiss_anr() {
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
     local xml; xml=$(adb shell cat /sdcard/ui.xml)
     echo "$xml" | grep -q "isn.t responding" || return 0
-    echo "  (dismissing a system 'isn't responding' box)"
+    # Name the frozen app, and say so loudly if it's ours.
+    local who; who=$(echo "$xml" | grep -o 'text="[^"]*isn.t responding"' | head -1)
+    echo "  (dismissing a box: $who)"
+    case "$who" in *Sievr*) adb logcat -d | grep -E -A25 "ANR in $pkg" | head -40 ;; esac
     local b; b=$(echo "$xml" | grep -o '<node[^>]*text="Wait"[^>]*' | head -1 | grep -o 'bounds="[^"]*"')
     [ -z "$b" ] && { adb shell input keyevent 4; sleep 2; continue; }
     read -r x1 y1 x2 y2 <<<"$(echo "$b" | grep -o '[0-9]\+' | tr '\n' ' ')"

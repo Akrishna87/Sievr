@@ -10,6 +10,8 @@ import io.github.akrishna87.sievr.ui.components.Fmt
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -17,10 +19,13 @@ import kotlinx.coroutines.sync.withLock
 object DailyRecorder {
     private val mutex = Mutex()
 
-    suspend fun run(app: SievrApp) = mutex.withLock {
-        applySips(app)
-        remindSips(app)
-        recordWorth(app)
+    /** Runs off the screen's thread: it can be called as the app opens. */
+    suspend fun run(app: SievrApp) = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            applySips(app)
+            remindSips(app)
+            recordWorth(app)
+        }
     }
 
     private suspend fun applySips(app: SievrApp) {
