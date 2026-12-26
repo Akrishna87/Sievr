@@ -41,8 +41,11 @@ shot 01-welcome 8
 tap "I understand"; tap "Allow" || true
 # The market data download can take a little while on an emulator.
 for i in $(seq 1 30); do
+  # A frozen system app can cover the welcome box, so clear it and accept again if the box is still there.
+  dismiss_anr
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb shell cat /sdcard/ui.xml | grep -q "Closing data for" && break
+  adb shell cat /sdcard/ui.xml | grep -q "I understand" && { tap "I understand"; sleep 1; tap "Allow" || true; }
   sleep 3
 done
 if ! adb shell cat /sdcard/ui.xml | grep -q "Closing data for"; then
