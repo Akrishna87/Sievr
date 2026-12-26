@@ -42,7 +42,7 @@ class UpdateChecker(context: Context) {
     }
 
     /**
-     * True the first time a given version is seen, and at most once every few days: on a day with several
+     * True the first time a given version is seen, and at most once a day: on a day with several
      * builds, people get one notification, not one per build. The Update bar in the app still shows at once.
      */
     fun shouldNotify(version: AppVersion, now: Long = System.currentTimeMillis()): Boolean {
@@ -53,7 +53,7 @@ class UpdateChecker(context: Context) {
     }
 
     companion object {
-        private const val QUIET_MS = 3L * 24 * 60 * 60 * 1000
+        private const val QUIET_MS = 24L * 60 * 60 * 1000
         const val RELEASE = "https://github.com/Akrishna87/Sievr/releases/download/app-latest/"
     }
 }

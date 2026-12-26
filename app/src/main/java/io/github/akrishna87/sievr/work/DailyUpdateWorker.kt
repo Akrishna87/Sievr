@@ -21,7 +21,9 @@ class DailyUpdateWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         val app = applicationContext as SievrApp
         app.updates.check()?.let { v ->
-            if (app.updates.shouldNotify(v)) Notifier.showUpdate(applicationContext, v.versionName, app.updates.apkUrl)
+            if (app.user.data.value.updateAlerts && app.updates.shouldNotify(v)) {
+                Notifier.showUpdate(applicationContext, v.versionName, app.updates.apkUrl, v.notes)
+            }
         }
         app.market.refresh(force = false)
         app.user.data.value.let { d -> if (d.mfHoldings.isNotEmpty() || d.watchlists.any { it.funds.isNotEmpty() }) app.mf.refresh() }

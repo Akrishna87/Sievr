@@ -84,6 +84,8 @@ data class UserData(
     /** Notify when a watchlist stock moves this much in a day, %; 0 = off. */
     val watchMoveAlert: Double = 5.0,
     val dailyDigest: Boolean = true,
+    /** Send a notification when a new version of the app is released. */
+    val updateAlerts: Boolean = true,
     val acceptedDisclaimer: Boolean = false,
     /** Snapshot (generatedAt) that alerts were last evaluated for. */
     val alertsCheckedFor: String = "",

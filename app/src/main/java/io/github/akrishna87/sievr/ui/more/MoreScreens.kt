@@ -1,5 +1,6 @@
 package io.github.akrishna87.sievr.ui.more
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -333,6 +334,8 @@ fun SettingsScreen() {
                 Switch(user.dailyDigest, { v -> store.update { it.copy(dailyDigest = v) } })
             }
             Spacer(Modifier.height(16.dp))
+            AppUpdates(user.updateAlerts) { on -> store.update { it.copy(updateAlerts = on) } }
+            Spacer(Modifier.height(16.dp))
             Text("Market data", style = MaterialTheme.typography.titleSmall)
             val ready = state as? io.github.akrishna87.sievr.data.MarketState.Ready
             Text(
@@ -526,4 +529,55 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
         out.write(buffer, 0, n)
     }
     return out.toByteArray()
+}
+
+/** The update switch, what's installed and what's available, and a warning if Android is blocking notifications. */
+@Composable
+private fun AppUpdates(on: Boolean, onChange: (Boolean) -> Unit) {
+    val updates = SievrApp.instance.updates
+    val available by updates.available.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    // Re-read on each return to the app, e.g. after allowing notifications in Android's settings.
+    var allowed by remember { mutableStateOf(true) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            allowed = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
+    }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text("App updates", style = MaterialTheme.typography.titleSmall)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Notify me when a new version is released", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(on, onChange)
+    }
+    if (on && !allowed) {
+        Text("Android is blocking Sievr's notifications, so you won't be told.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }) { Text("Allow notifications") }
+    }
+    val v = available
+    Text(
+        if (v == null) "Installed: ${BuildConfig.VERSION_NAME}" else "Version ${v.versionName} is ready (you have ${BuildConfig.VERSION_NAME}).",
+        style = MaterialTheme.typography.bodySmall, color = muted,
+    )
+    if (v != null && v.notes.isNotBlank()) Text("New: ${v.notes}", style = MaterialTheme.typography.bodySmall, color = muted)
+    Row {
+        if (v != null) TextButton(onClick = {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(updates.apkUrl)))
+        }) { Text("Download update") }
+        TextButton(onClick = {
+            scope.launch {
+                note = "Checking…"
+                val found = updates.check()
+                note = if (found == null) "No newer version found." else null
+            }
+        }) { Text("Check now") }
+    }
+    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
 }

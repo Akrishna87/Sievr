@@ -42,7 +42,7 @@ object Notifier {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** "Sievr X is available": tapping opens the download in the browser, which installs it over this version. */
-    fun showUpdate(context: Context, versionName: String, apkUrl: String) {
+    fun showUpdate(context: Context, versionName: String, apkUrl: String, whatsNew: String = "") {
         if (!canNotify(context)) return
         val pending = PendingIntent.getActivity(
             context, "update".hashCode(),
@@ -53,7 +53,10 @@ object Notifier {
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Sievr $versionName is available")
             .setContentText("Tap to download, then open the file to update. Your screens and portfolio are kept.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Tap to download, then open the file to update. Your screens, watchlists and portfolio are kept."))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                (if (whatsNew.isNotBlank()) "New: $whatsNew\n" else "") +
+                    "Tap to download, then open the file to update. Your screens, watchlists and portfolio are kept.",
+            ))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()
