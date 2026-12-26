@@ -1,5 +1,9 @@
 package io.github.akrishna87.sievr.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -44,8 +48,12 @@ fun LineChart(
     fill: Boolean = true,
     baseline: Double? = null,
     onScrub: ((Int?) -> Unit)? = null,
+    /**
+     * Text for a box over the chart at the chosen point. With this, a tap or sideways drag picks a point and it
+     * stays chosen; tapping it again clears it.
+     */
+    bubble: ((Int) -> String)? = null,
 ) {
-    var scrub by remember { mutableStateOf<Int?>(null) }
     val n = series.maxOfOrNull { it.values.size } ?: 0
     val all = series.flatMap { it.values.filterNotNull() } + listOfNotNull(baseline)
     if (n < 2 || all.isEmpty()) {
@@ -57,13 +65,17 @@ fun LineChart(
     val range = (max - min).takeIf { it > 0 } ?: 1.0
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val cursorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+    var scrub by remember(n) { mutableStateOf<Int?>(null) }
 
+    Box(modifier.fillMaxWidth().height(height)) {
     Canvas(
-        modifier
-            .fillMaxWidth()
-            .height(height)
+        Modifier
+            .fillMaxSize()
             .pointerInput(n) {
-                detectDragGesturesAfterLongPress(
+                if (bubble != null) detectHorizontalDragGestures(
+                    onDragStart = { o -> scrub = indexAt(o.x, size.width.toFloat(), n) },
+                    onHorizontalDrag = { change, _ -> scrub = indexAt(change.position.x, size.width.toFloat(), n); change.consume() },
+                ) else detectDragGesturesAfterLongPress(
                     onDragStart = { o -> scrub = indexAt(o.x, size.width.toFloat(), n); onScrub?.invoke(scrub) },
                     onDrag = { change, _ -> scrub = indexAt(change.position.x, size.width.toFloat(), n); onScrub?.invoke(scrub) },
                     onDragEnd = { scrub = null; onScrub?.invoke(null) },
@@ -71,7 +83,10 @@ fun LineChart(
                 )
             }
             .pointerInput(n) {
-                detectTapGestures(onPress = {
+                if (bubble != null) detectTapGestures(onTap = {
+                    val i = indexAt(it.x, size.width.toFloat(), n)
+                    scrub = if (scrub == i) null else i
+                }) else detectTapGestures(onPress = {
                     scrub = indexAt(it.x, size.width.toFloat(), n); onScrub?.invoke(scrub)
                     tryAwaitRelease()
                     scrub = null; onScrub?.invoke(null)
@@ -121,6 +136,24 @@ fun LineChart(
                 drawCircle(series.first().color, radius = 5f * density / 2, center = Offset(x(i), y(v)))
             }
         }
+    }
+    val chosen = scrub
+    if (bubble != null && chosen != null && chosen < n) {
+        Text(
+            bubble(chosen),
+            Modifier
+                // Centred on the point, but kept inside the chart at the ends.
+                .layout { measurable, constraints ->
+                    val box = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    val x = (constraints.maxWidth * chosen / (n - 1) - box.width / 2).coerceIn(0, maxOf(0, constraints.maxWidth - box.width))
+                    layout(constraints.maxWidth, box.height) { box.place(x, 0) }
+                }
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
     }
 }
 

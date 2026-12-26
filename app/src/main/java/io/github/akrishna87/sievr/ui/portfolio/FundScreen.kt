@@ -120,7 +120,13 @@ fun FundScreen(code: Int) {
                     Row(Modifier.padding(horizontal = 12.dp)) {
                         ranges.forEach { (label, m) -> FilterChip(months == m, { months = m }, { Text(label) }, Modifier.padding(horizontal = 3.dp)) }
                     }
-                    LineChart(listOf(Series(values, MaterialTheme.colorScheme.primary)), side)
+                    LineChart(listOf(Series(values, MaterialTheme.colorScheme.primary)), side, bubble = { i ->
+                        val at = from + i
+                        val since = (h.navs.last() / h.navs[at] - 1) * 100
+                        "${Fmt.isoDate(h.dates[at].toString())}\nNAV ${Fmt.nav(h.navs[at])}" +
+                            (if (at < h.navs.lastIndex) "\n${Fmt.percent(since, true, 2)} since then" else "")
+                    })
+                    Text("Tap or drag across the chart to see the NAV on a date", side, style = ty.labelSmall, color = muted)
                     Text("${Fmt.isoDate(h.dates[from].toString())} to ${Fmt.isoDate(h.dates.last().toString())}", side, style = ty.labelSmall, color = muted)
                 }
                 item {
