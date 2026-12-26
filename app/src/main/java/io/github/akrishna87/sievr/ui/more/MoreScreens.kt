@@ -1,5 +1,6 @@
 package io.github.akrishna87.sievr.ui.more
 
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.clickable
@@ -92,6 +93,7 @@ fun MoreScreen() {
     Scaffold(topBar = { TopAppBar(title = { Text("More") }) }) { padding ->
         LazyColumn(Modifier.padding(padding)) {
             item { MoreItem(Icons.Default.AccountBalanceWallet, "Net worth", "Shares, ETFs, trusts and funds in one total") { nav.go(Routes.NET_WORTH) } }
+            item { MoreItem(Icons.Default.Autorenew, "SIPs", "Monthly investments, added by themselves") { nav.go(Routes.SIPS) } }
             item { MoreItem(Icons.Default.Notifications, "Alerts", "Price, RSI and 52-week alerts; screen alerts") { nav.go(Routes.ALERTS) } }
             item { MoreItem(Icons.AutoMirrored.Filled.CompareArrows, "Compare stocks", "Up to four side by side") { nav.compare() } }
             item { MoreItem(Icons.Default.ViewModule, "Sectors", "Performance by sector over 1 day to 1 year") { nav.go(Routes.SECTORS) } }

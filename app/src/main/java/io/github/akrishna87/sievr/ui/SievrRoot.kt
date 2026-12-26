@@ -85,6 +85,13 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { app.market.start() }
     }
+    // SIPs that have come due and today's net worth, whenever there's new market data.
+    val asOf = app.market.market?.snapshot?.generatedAt
+    LaunchedEffect(owner, asOf) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            io.github.akrishna87.sievr.work.DailyRecorder.run(app)
+        }
+    }
     // Same for new versions of the app.
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -186,6 +193,7 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
                     composable(Routes.FORMULA_HELP) { FormulaHelpScreen() }
                     composable(Routes.SECTORS) { SectorsScreen() }
                     composable(Routes.NET_WORTH) { io.github.akrishna87.sievr.ui.portfolio.NetWorthScreen() }
+                    composable(Routes.SIPS) { io.github.akrishna87.sievr.ui.portfolio.SipScreen() }
                     composable(Routes.OVERLAP) { io.github.akrishna87.sievr.ui.portfolio.OverlapScreen() }
                     composable(Routes.FUND, arguments = listOf(navArgument("code") { type = NavType.IntType })) {
                         io.github.akrishna87.sievr.ui.portfolio.FundScreen(it.arguments?.getInt("code") ?: 0)

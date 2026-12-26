@@ -42,6 +42,8 @@ screeners charge for are calculated on the phone from one end-of-day data file t
 
 **Net worth and privacy**
 - One total per folder or person across shares, ETFs, REITs, InvITs and mutual funds
+- History chart of value and money invested, saved each market day
+- SIP tracker: units added each month at that day's NAV, a reminder before the date, and undo
 - Optional app lock with the phone's fingerprint or PIN
 
 **Your data**

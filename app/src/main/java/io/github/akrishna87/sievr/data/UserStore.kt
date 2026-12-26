@@ -17,6 +17,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import io.github.akrishna87.sievr.core.mf.Sip
+import io.github.akrishna87.sievr.core.mf.SipEntry
+import io.github.akrishna87.sievr.core.mf.Sips
+import io.github.akrishna87.sievr.core.portfolio.DayWorth
+import io.github.akrishna87.sievr.core.portfolio.WorthHistory
 import java.io.File
 import java.util.UUID
 
@@ -88,6 +93,11 @@ data class UserData(
     val updateAlerts: Boolean = true,
     /** Ask for the phone's fingerprint or PIN to open the app. */
     val appLock: Boolean = false,
+    /** Monthly investments, and the instalments added from them (newest first). */
+    val sips: List<Sip> = emptyList(),
+    val sipEntries: List<SipEntry> = emptyList(),
+    /** Each person's total on each market day, for the history chart. */
+    val worthHistory: List<DayWorth> = emptyList(),
     val acceptedDisclaimer: Boolean = false,
     /** Snapshot (generatedAt) that alerts were last evaluated for. */
     val alertsCheckedFor: String = "",
@@ -205,7 +215,8 @@ class UserStore(context: Context) {
     }
 
     fun removeMfHolding(code: Int, owner: String) = update { d ->
-        d.copy(mfHoldings = d.mfHoldings.filterNot { it.code == code && it.owner == owner })
+        d.copy(mfHoldings = d.mfHoldings.filterNot { it.code == code && it.owner == owner },
+            sips = d.sips.filterNot { it.code == code && it.owner == owner })
     }
 
     /** Imports into one member's funds; "replace" clears only that member's funds. */
@@ -213,7 +224,55 @@ class UserStore(context: Context) {
         val incoming = holdings.map { h -> h.copy(owner = owner, since = h.since ?: d.mfHoldings.firstOrNull { it.owner == owner && it.code == h.code }?.since) }
         val others = d.mfHoldings.filterNot { it.owner == owner }
         val mine = if (replace) emptyList() else d.mfHoldings.filter { h -> h.owner == owner && incoming.none { it.code == h.code } }
-        d.copy(mfHoldings = others + mine + incoming)
+        // A statement already holds the instalments made so far, so SIPs into these funds move on to their next date.
+        val codes = incoming.map { it.code }.toSet()
+        val today = java.time.LocalDate.now()
+        val sips = d.sips.map { s ->
+            if (s.owner != owner || s.code !in codes || s.next > today.toString()) s
+            else s.copy(next = Sips.nextDate(s.day, today).toString())
+        }
+        d.copy(mfHoldings = others + mine + incoming, sips = sips)
+    }
+
+    // ---- SIPs and history
+
+    fun addSip(sip: Sip) = update { it.copy(sips = it.sips + sip) }
+
+    fun removeSip(id: String) = update { d -> d.copy(sips = d.sips.filterNot { it.id == id }) }
+
+    fun sipReminded(id: String, date: String) = update { d -> d.copy(sips = d.sips.map { if (it.id == id) it.copy(reminded = date) else it }) }
+
+    /** Adds an instalment to its holding and moves the SIP on. False if it was already done or the SIP is gone. */
+    fun addSipInstalment(sip: Sip, entry: SipEntry, next: String): Boolean {
+        var added = false
+        update { d ->
+            added = d.sips.any { it.id == sip.id && it.next == sip.next }
+            if (!added) return@update d
+            val old = d.mfHoldings.firstOrNull { it.code == sip.code && it.owner == sip.owner }
+            val holding = old?.copy(units = old.units + entry.units, invested = old.invested + entry.amount)
+                ?: MfHolding(sip.code, entry.units, entry.amount, sip.name, sip.owner, entry.date)
+            d.copy(
+                mfHoldings = d.mfHoldings.filterNot { it.code == sip.code && it.owner == sip.owner } + holding,
+                sips = d.sips.map { if (it.id == sip.id) it.copy(next = next) else it },
+                sipEntries = (listOf(entry) + d.sipEntries).take(60),
+            )
+        }
+        return added
+    }
+
+    /** Takes an instalment back out, e.g. when the bank debit failed. */
+    fun undoSipInstalment(id: String) = update { d ->
+        val e = d.sipEntries.firstOrNull { it.id == id } ?: return@update d
+        val holdings = d.mfHoldings.mapNotNull { h ->
+            if (h.code != e.code || h.owner != e.owner) h
+            else h.copy(units = h.units - e.units, invested = (h.invested - e.amount).coerceAtLeast(0.0)).takeIf { it.units > 0.0005 }
+        }
+        d.copy(mfHoldings = holdings, sipEntries = d.sipEntries.filterNot { it.id == id })
+    }
+
+    fun recordWorth(today: List<DayWorth>) {
+        val updated = WorthHistory.upsert(data.value.worthHistory, today)
+        if (updated != data.value.worthHistory) update { it.copy(worthHistory = WorthHistory.upsert(it.worthHistory, today)) }
     }
 
     // ---- family members
@@ -253,6 +312,8 @@ class UserStore(context: Context) {
             members = d.members.filterNot { it.id in gone },
             holdings = d.holdings.filterNot { it.owner in gone },
             mfHoldings = d.mfHoldings.filterNot { it.owner in gone },
+            sips = d.sips.filterNot { it.owner in gone },
+            sipEntries = d.sipEntries.filterNot { it.owner in gone },
             portfolioGroup = groups.first { it.id != id }.id,
             portfolioView = FAMILY,
         )
@@ -271,6 +332,8 @@ class UserStore(context: Context) {
             members = d.members.filterNot { it.id == id },
             holdings = d.holdings.filterNot { it.owner == id },
             mfHoldings = d.mfHoldings.filterNot { it.owner == id },
+            sips = d.sips.filterNot { it.owner == id },
+            sipEntries = d.sipEntries.filterNot { it.owner == id },
             portfolioView = FAMILY,
         )
     }

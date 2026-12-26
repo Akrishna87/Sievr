@@ -23,6 +23,7 @@ object Routes {
     const val FUND = "fund/{code}"
     const val OVERLAP = "overlap"
     const val NET_WORTH = "net-worth"
+    const val SIPS = "sips"
 }
 
 /** The screen being edited or backtested; passed in memory because it can be large. */

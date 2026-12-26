@@ -184,6 +184,10 @@ fun MutualFundsTab(view: String, members: List<Member>, target: String, groupNam
             }
             mf.error?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
+        item {
+            OutlinedButton(onClick = { nav.go(io.github.akrishna87.sievr.ui.Routes.SIPS) },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("SIPs: monthly investments") }
+        }
         if (mine.isEmpty()) {
             item {
                 EmptyState(

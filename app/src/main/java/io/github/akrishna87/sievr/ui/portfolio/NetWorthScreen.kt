@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.akrishna87.sievr.SievrApp
 import io.github.akrishna87.sievr.core.portfolio.NetWorth
+import io.github.akrishna87.sievr.core.portfolio.WorthHistory
+import io.github.akrishna87.sievr.ui.components.LineChart
+import io.github.akrishna87.sievr.ui.components.Series
 import io.github.akrishna87.sievr.data.UserStore
 import io.github.akrishna87.sievr.ui.LocalNav
 import io.github.akrishna87.sievr.ui.components.BarList
@@ -104,6 +107,7 @@ fun NetWorthScreen() {
                             label = (person?.name ?: if (members.size > 1) "${group.name} total" else group.name) + " · net worth",
                         )
                     }
+                    item { WorthChart(WorthHistory.series(user.worthHistory, ids), side) }
                     item {
                         SectionHeader("Where it is")
                         Column(side) { BarList(parts.map { it.label to it.value / total.value * 100 }, { Fmt.percent(it, decimals = 1) }) }
@@ -124,6 +128,36 @@ fun NetWorthScreen() {
                 }
             }
         }
+    }
+}
+
+private val spans = listOf("1M" to 31L, "6M" to 183L, "1Y" to 366L, "All" to 100_000L)
+
+/** Value and money invested over time, from the figures saved each market day. */
+@Composable
+private fun WorthChart(all: List<WorthHistory.Point>, side: Modifier) {
+    val ty = MaterialTheme.typography
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var span by rememberSaveable { mutableStateOf(3) }
+    SectionHeader("History")
+    if (all.size < 2) {
+        Text("The chart needs two market days. It's saved from today" + (if (all.isEmpty()) "." else ": come back after the next one."),
+            side, style = ty.bodySmall, color = muted)
+        return
+    }
+    val from = runCatching { java.time.LocalDate.parse(all.last().date).minusDays(spans[span].second).toString() }.getOrDefault("")
+    val points = all.filter { it.date >= from }.ifEmpty { all.takeLast(1) }
+    Column(side) {
+        Row { spans.forEachIndexed { i, (label, _) -> FilterChip(span == i, { span = i }, { Text(label) }, Modifier.padding(end = 6.dp)) } }
+        LineChart(listOf(
+            Series(points.map { it.value }, MaterialTheme.colorScheme.primary),
+            Series(points.map { it.invested }, muted, dashed = true),
+        ), fill = false)
+        Text("Solid: value. Dashed: invested. ${Fmt.isoDate(points.first().date)} to ${Fmt.isoDate(points.last().date)}",
+            style = ty.labelSmall, color = muted)
+        val change = points.last().value - points.first().value
+        val added = points.last().invested - points.first().invested
+        if (points.size > 1) Text("Value ${signedMoney(change)}, of which money added ${signedMoney(added)}", style = ty.bodySmall)
     }
 }
 

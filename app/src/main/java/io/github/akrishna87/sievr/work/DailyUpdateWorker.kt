@@ -25,6 +25,7 @@ class DailyUpdateWorker(context: Context, params: WorkerParameters) : CoroutineW
         app.user.data.value.let { d -> if (d.mfHoldings.isNotEmpty() || d.watchlists.any { it.funds.isNotEmpty() }) app.mf.refresh() }
         val market = app.market.market ?: return Result.retry()
         evaluate(applicationContext, market, app.user)
+        DailyRecorder.run(app)
         return Result.success()
     }
 

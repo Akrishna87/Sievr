@@ -19,6 +19,7 @@ object Notifier {
     const val PRICES = "prices"
     const val DIGEST = "digest"
     const val UPDATES = "updates"
+    const val SIPS = "sips"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -28,6 +29,9 @@ object Notifier {
         })
         nm.createNotificationChannel(NotificationChannel(PRICES, "Price alerts", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Your price, RSI and 52-week alerts, and big moves in your watchlist"
+        })
+        nm.createNotificationChannel(NotificationChannel(SIPS, "SIPs", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "A SIP coming due, and units added after one"
         })
         nm.createNotificationChannel(NotificationChannel(UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "When a new version of Sievr is ready to download"

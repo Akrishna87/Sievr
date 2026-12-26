@@ -81,7 +81,8 @@ object FundInfo {
         if (before.isEmpty()) null else HoldingChanges.compare(before, p.holdings)
     }
 
-    suspend fun history(code: Int): NavHistory = histories[code] ?: withContext(Dispatchers.IO) {
+    /** [fresh] skips the copy kept from earlier, for when the newest NAV matters. */
+    suspend fun history(code: Int, fresh: Boolean = false): NavHistory = histories[code].takeIf { !fresh } ?: withContext(Dispatchers.IO) {
         NavHistory.parse(String(Http.get("https://api.mfapi.in/mf/$code"))).also { if (it.navs.isNotEmpty()) histories[code] = it }
     }
 }
