@@ -94,13 +94,18 @@ The app downloads the snapshot once a day and does everything else on the phone,
 ## Building
 
 - Engine tests (any machine with a JDK): `./gradlew :core:test`
-- App (needs the Android SDK or Android Studio): `./gradlew :app:assembleDebug`
+- App (needs the Android SDK or Android Studio): `./gradlew :app:assembleGithubDebug`
 - Pipeline tests: `cd pipeline && pip install -r requirements.txt pytest && pytest`
 - Check a snapshot loads: `./gradlew :core:checkSnapshot -Psnapshot=pipeline/out/snapshot.json.gz`
 
 CI builds the APK on every push and publishes it from `main`. Run the **Market data** workflow by hand once to create
 the first snapshot (it takes 1–3 hours the first time while it fetches fundamentals for every company; after that
 it refreshes about 600 companies' fundamentals a night and every price).
+
+**Two versions:** `github` is the APK above, which tells people when a new build is ready. `play` is for Google Play,
+which doesn't allow an app to update itself, so it leaves that out (`app/src/github` and `app/src/play` hold the
+difference). Both have the same app id and signing key. CI saves the Play version as the `Sievr-play-bundle` artifact on
+each run; build it yourself with `./gradlew :app:bundlePlayRelease`. Uploading it to Play Console is done by hand.
 
 **Signing:** without secrets, CI signs with a debug key kept in the Actions cache. Updates only install over the
 previous version when they're signed with the same key, and the Actions cache can expire after a week without builds,

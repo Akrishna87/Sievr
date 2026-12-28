@@ -12,15 +12,26 @@ val buildNumber = (System.getenv("VERSION_CODE") ?: "1").toInt()
 
 android {
     namespace = "io.github.akrishna87.sievr"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.akrishna87.sievr"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
         buildConfigField("String", "DATA_URL", "\"https://github.com/Akrishna87/Sievr/releases/download/data-latest/\"")
+    }
+
+    // Two versions of the same app, with the same id and signing key. "github" is the APK people download and that
+    // tells them about new builds; "play" is for Google Play, which doesn't allow an app to update itself.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            isDefault = true
+        }
+        create("play") { dimension = "store" }
     }
 
     signingConfigs {

@@ -4,7 +4,6 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -76,6 +74,8 @@ import io.github.akrishna87.sievr.ui.components.Series
 import io.github.akrishna87.sievr.ui.components.StockSearch
 import io.github.akrishna87.sievr.ui.components.WithMarket
 import io.github.akrishna87.sievr.ui.components.formulaName
+import io.github.akrishna87.sievr.update.UpdateItem
+import io.github.akrishna87.sievr.update.UpdateSettings
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 
@@ -344,8 +344,7 @@ fun SettingsScreen() {
             Spacer(Modifier.height(16.dp))
             AppLockSetting(user.appLock) { on -> store.update { it.copy(appLock = on) } }
             Spacer(Modifier.height(16.dp))
-            AppUpdates(user.updateAlerts) { on -> store.update { it.copy(updateAlerts = on) } }
-            Spacer(Modifier.height(16.dp))
+            UpdateSettings(user.updateAlerts) { on -> store.update { it.copy(updateAlerts = on) } }
             Text("Market data", style = MaterialTheme.typography.titleSmall)
             val ready = state as? io.github.akrishna87.sievr.data.MarketState.Ready
             Text(
@@ -440,35 +439,6 @@ fun FormulaHelpScreen() {
     }
 }
 
-@Composable
-private fun UpdateItem() {
-    val updates = SievrApp.instance.updates
-    val available by updates.available.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var checking by remember { mutableStateOf(false) }
-    var checked by remember { mutableStateOf(false) }
-    val v = available
-    ListItem(
-        headlineContent = { Text(if (v != null) "Update to ${v.versionName}" else "Check for updates") },
-        supportingContent = {
-            Text(
-                when {
-                    v != null -> "Tap to download, then open the file. Your data is kept."
-                    checking -> "Checking…"
-                    checked -> "You have the latest version (${BuildConfig.VERSION_NAME})."
-                    else -> "Installed: ${BuildConfig.VERSION_NAME}"
-                },
-            )
-        },
-        leadingContent = { Icon(Icons.Default.SystemUpdate, null) },
-        modifier = Modifier.clickable {
-            if (v != null) context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(updates.apkUrl)))
-            else if (!checking) scope.launch { checking = true; updates.check(); checking = false; checked = true }
-        },
-    )
-}
-
 /** Save everything to a file, or load such a file, e.g. on a new phone. */
 @Composable
 private fun BackupButtons() {
@@ -539,57 +509,6 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
         out.write(buffer, 0, n)
     }
     return out.toByteArray()
-}
-
-/** The update switch, what's installed and what's available, and a warning if Android is blocking notifications. */
-@Composable
-private fun AppUpdates(on: Boolean, onChange: (Boolean) -> Unit) {
-    val updates = SievrApp.instance.updates
-    val available by updates.available.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var note by remember { mutableStateOf<String?>(null) }
-    // Re-read on each return to the app, e.g. after allowing notifications in Android's settings.
-    var allowed by remember { mutableStateOf(true) }
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.compose.runtime.LaunchedEffect(owner) {
-        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            allowed = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
-        }
-    }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Text("App updates", style = MaterialTheme.typography.titleSmall)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Notify me when a new version is released", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(on, onChange)
-    }
-    if (on && !allowed) {
-        Text("Android is blocking Sievr's notifications, so you won't be told.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = {
-            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
-        }) { Text("Allow notifications") }
-    }
-    val v = available
-    Text(
-        if (v == null) "Installed: ${BuildConfig.VERSION_NAME}" else "Version ${v.versionName} is ready (you have ${BuildConfig.VERSION_NAME}).",
-        style = MaterialTheme.typography.bodySmall, color = muted,
-    )
-    if (v != null && v.notes.isNotBlank()) Text("New: ${v.notes}", style = MaterialTheme.typography.bodySmall, color = muted)
-    Row {
-        if (v != null) TextButton(onClick = {
-            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(updates.apkUrl)))
-        }) { Text("Download update") }
-        TextButton(onClick = {
-            scope.launch {
-                note = "Checking…"
-                val found = updates.check()
-                note = if (found == null) "No newer version found." else null
-            }
-        }) { Text("Check now") }
-    }
-    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
 }
 
 /** The app lock switch. It needs a screen lock on the phone, which is what does the unlocking. */

@@ -1,8 +1,9 @@
-package io.github.akrishna87.sievr.data
+package io.github.akrishna87.sievr.update
 
 import android.content.Context
 import io.github.akrishna87.sievr.BuildConfig
 import io.github.akrishna87.sievr.core.model.SnapshotIO
+import io.github.akrishna87.sievr.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,8 +21,8 @@ data class AppVersion(
 )
 
 /**
- * Checks the app-latest release for a newer build than the one installed. Sievr isn't on the Play Store,
- * so this is how friends and family hear about updates.
+ * Checks the app-latest release for a newer build than the one installed. This is how people who installed
+ * the APK from GitHub hear about updates; the Play version doesn't contain it.
  */
 class UpdateChecker(context: Context) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)

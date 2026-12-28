@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +46,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.akrishna87.sievr.SievrApp
+import io.github.akrishna87.sievr.update.AppUpdates
+import io.github.akrishna87.sievr.update.UpdateBar
 import io.github.akrishna87.sievr.ui.backtest.BacktestScreen
 import io.github.akrishna87.sievr.ui.market.MarketScreen
 import io.github.akrishna87.sievr.ui.market.SectorsScreen
@@ -95,10 +96,9 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
     // Same for new versions of the app.
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            io.github.akrishna87.sievr.work.DailyUpdateWorker.checkForUpdate(app)
+            AppUpdates.check(app)
         }
     }
-    val update by app.updates.available.collectAsStateWithLifecycle()
 
     // Run alerts once new data has loaded while the app is open.
     val marketState by app.market.state.collectAsStateWithLifecycle()
@@ -152,7 +152,7 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
             Scaffold(
                 bottomBar = {
                     if (showBar) Column {
-                    update?.let { v -> UpdateBar(v.versionName) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.updates.apkUrl))) } }
+                    UpdateBar()
                     NavigationBar {
                         tabs.forEach { tab ->
                             NavigationBarItem(
@@ -202,21 +202,6 @@ fun SievrRoot(pendingSymbol: MutableState<String?>) {
                     }
                 }
             }
-        }
-    }
-}
-
-/** "A new version is ready" strip above the tabs; tapping downloads the APK in the browser. */
-@Composable
-private fun UpdateBar(versionName: String, onUpdate: () -> Unit) {
-    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.primaryContainer) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        ) {
-            Text("Sievr $versionName is ready", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer)
-            TextButton(onClick = onUpdate) { Text("Update") }
         }
     }
 }

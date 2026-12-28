@@ -12,6 +12,7 @@ import io.github.akrishna87.sievr.SievrApp
 import io.github.akrishna87.sievr.core.alerts.AlertEngine
 import io.github.akrishna87.sievr.core.model.Market
 import io.github.akrishna87.sievr.data.UserStore
+import io.github.akrishna87.sievr.update.AppUpdates
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -20,7 +21,7 @@ class DailyUpdateWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         val app = applicationContext as SievrApp
-        checkForUpdate(app)
+        AppUpdates.check(app)
         app.market.refresh(force = false)
         app.user.data.value.let { d -> if (d.mfHoldings.isNotEmpty() || d.watchlists.any { it.funds.isNotEmpty() }) app.mf.refresh() }
         val market = app.market.market ?: return Result.retry()
@@ -31,14 +32,6 @@ class DailyUpdateWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     companion object {
         private const val NAME = "daily-update"
-
-        /** Looks for a new release and, if the user wants to be told, notifies once. */
-        suspend fun checkForUpdate(app: SievrApp) {
-            val v = app.updates.check() ?: return
-            if (app.user.data.value.updateAlerts && Notifier.canNotify(app) && app.updates.shouldNotify(v)) {
-                Notifier.showUpdate(app, v.versionName, app.updates.apkUrl, v.notes)
-            }
-        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<DailyUpdateWorker>(4, TimeUnit.HOURS)
