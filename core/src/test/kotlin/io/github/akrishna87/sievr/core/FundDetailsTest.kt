@@ -37,4 +37,17 @@ class FundDetailsTest {
         assertNull(h.returnOver(36))
         assertEquals(1, h.startIndex(12))
     }
+
+    @Test fun sharpeFromMonthlyReturns() {
+        // Alternating +3% and -1% months: mean 1%, sample deviation 2.0284% for 36 returns.
+        val start = java.time.LocalDate.parse("2023-01-15")
+        val navs = mutableListOf(100.0)
+        repeat(36) { navs += navs.last() * if (it % 2 == 0) 1.03 else 0.99 }
+        val h = NavHistory(List(37) { start.plusMonths(it.toLong()) }, navs)
+        val r = h.risk(36, riskFree = 6.0)!!
+        assertEquals(7.0273, r.deviation, 0.001)
+        assertEquals((0.01 - 0.005) / 0.020284 * kotlin.math.sqrt(12.0), r.sharpe, 0.001)
+        assertNull(h.risk(60))
+        assertNull(NavHistory(h.dates, List(37) { 10.0 }).risk(36))
+    }
 }

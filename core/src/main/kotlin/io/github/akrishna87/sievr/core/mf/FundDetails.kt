@@ -89,7 +89,29 @@ data class NavHistory(val dates: List<LocalDate>, val navs: List<Double>) {
         return (if (i >= 0) i else -i - 2).coerceAtLeast(0)
     }
 
+    /** Return against the risk taken: [sharpe] and the yearly swing ([deviation], %) it's based on. */
+    data class Risk(val sharpe: Double, val deviation: Double)
+
+    /**
+     * From [months] month-on-month returns: the average above the risk-free rate, divided by how much the
+     * returns vary, put on a yearly scale. Null if the fund is younger or its NAV never moves.
+     */
+    fun risk(months: Int = 36, riskFree: Double = RISK_FREE): Risk? {
+        val end = dates.lastOrNull() ?: return null
+        if (dates.first().isAfter(end.minusMonths(months.toLong()))) return null
+        val monthEnds = (months downTo 0).map { navs[startIndex(it)] }
+        val returns = monthEnds.zipWithNext { a, b -> b / a - 1 }
+        val mean = returns.average()
+        val sd = kotlin.math.sqrt(returns.sumOf { (it - mean) * (it - mean) } / (returns.size - 1))
+        if (!sd.isFinite() || sd <= 1e-9) return null
+        val yearly = kotlin.math.sqrt(12.0)
+        return Risk((mean - riskFree / 100 / 12) / sd * yearly, sd * yearly * 100)
+    }
+
     companion object {
+        /** The 91-day Treasury bill yield, % a year (December 2026). */
+        const val RISK_FREE = 6.1
+
         private val DMY = DateTimeFormatter.ofPattern("dd-MM-yyyy")
 
         fun parse(json: String): NavHistory {

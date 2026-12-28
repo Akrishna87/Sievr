@@ -135,6 +135,17 @@ fun FundScreen(code: Int) {
                         .map { (label, m) -> label to Fmt.percent(h.returnOver(m), true, 2) })
                     Text("Beyond one year, the figure is per year.", side, style = ty.labelSmall, color = muted)
                 }
+                item {
+                    val risk = remember(h) { h.risk() }
+                    SectionHeader("Risk and reward (3 years)")
+                    if (risk == null) Text("Needs three years of NAVs.", side, style = ty.bodySmall, color = muted)
+                    else {
+                        MetricGrid(listOf("Sharpe ratio" to Fmt.number(risk.sharpe, 2), "Yearly swing" to Fmt.percent(risk.deviation)))
+                        Text("Sharpe ratio is the return above a risk-free ${Fmt.percent(NavHistory.RISK_FREE)} for each unit of " +
+                            "ups and downs; higher is better. Compare it only between similar funds. Calculated by Sievr from monthly " +
+                            "NAVs, so fund factsheets can differ a little.", side, style = ty.labelSmall, color = muted)
+                    }
+                }
             }
             val mine = user.mfHoldings.filter { it.code == code }
             if (mine.isNotEmpty()) item {
