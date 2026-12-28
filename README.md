@@ -45,6 +45,7 @@ screeners charge for are calculated on the phone from one end-of-day data file t
 - History chart of value and money invested, saved each market day
 - Payout calendar: expected dividends and distributions month by month
 - Capital gains: short and long-term split per person and an estimate of tax on shares and equity funds
+- Sharpe ratio and yearly swing for the whole mix, beside Nifty 50
 - SIP tracker: units added each month at that day's NAV, a reminder before the date, and undo
 - Optional app lock with the phone's fingerprint or PIN
 

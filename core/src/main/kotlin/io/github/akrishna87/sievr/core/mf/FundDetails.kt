@@ -100,15 +100,20 @@ data class NavHistory(val dates: List<LocalDate>, val navs: List<Double>) {
         val end = dates.lastOrNull() ?: return null
         if (dates.first().isAfter(end.minusMonths(months.toLong()))) return null
         val monthEnds = (months downTo 0).map { navs[startIndex(it)] }
-        val returns = monthEnds.zipWithNext { a, b -> b / a - 1 }
-        val mean = returns.average()
-        val sd = kotlin.math.sqrt(returns.sumOf { (it - mean) * (it - mean) } / (returns.size - 1))
-        if (!sd.isFinite() || sd <= 1e-9) return null
-        val yearly = kotlin.math.sqrt(12.0)
-        return Risk((mean - riskFree / 100 / 12) / sd * yearly, sd * yearly * 100)
+        return riskOf(monthEnds.zipWithNext { a, b -> b / a - 1 }, riskFree)
     }
 
     companion object {
+        /** Sharpe ratio and yearly swing of a run of monthly returns (0.01 = 1%). */
+        fun riskOf(returns: List<Double>, riskFree: Double = RISK_FREE): Risk? {
+            if (returns.size < 2) return null
+            val mean = returns.average()
+            val sd = kotlin.math.sqrt(returns.sumOf { (it - mean) * (it - mean) } / (returns.size - 1))
+            if (!sd.isFinite() || sd <= 1e-9) return null
+            val yearly = kotlin.math.sqrt(12.0)
+            return Risk((mean - riskFree / 100 / 12) / sd * yearly, sd * yearly * 100)
+        }
+
         /** The 91-day Treasury bill yield, % a year (December 2026). */
         const val RISK_FREE = 6.1
 

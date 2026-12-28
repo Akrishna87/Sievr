@@ -31,6 +31,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.akrishna87.sievr.SievrApp
 import io.github.akrishna87.sievr.core.portfolio.NetWorth
+import io.github.akrishna87.sievr.core.portfolio.PortfolioRisk
+import io.github.akrishna87.sievr.core.mf.NavHistory
+import io.github.akrishna87.sievr.data.FundInfo
+import kotlinx.coroutines.CancellationException
+import androidx.compose.foundation.clickable
 import io.github.akrishna87.sievr.core.portfolio.WorthHistory
 import io.github.akrishna87.sievr.ui.components.LineChart
 import io.github.akrishna87.sievr.ui.components.Series
@@ -121,6 +126,7 @@ fun NetWorthScreen() {
                         Column(side) { BarList(parts.map { it.label to it.value / total.value * 100 }, { Fmt.percent(it, decimals = 1) }) }
                     }
                     items(parts, key = { it.label }) { p -> PartRow(p.label, p.value, p.gain, p.gainPercent, p.dayChange) }
+                    item { RiskSection(holdings, funds, market, mf.byCode, side) }
                     if (person == null && members.size > 1) {
                         item { SectionHeader("By person") }
                         items(members, key = { "p" + it.id }) { m ->
@@ -135,6 +141,78 @@ fun NetWorthScreen() {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Sharpe ratio of the whole mix, beside Nifty 50's over the same three years. */
+@Composable
+private fun RiskSection(
+    holdings: List<io.github.akrishna87.sievr.core.portfolio.Holding>,
+    funds: List<io.github.akrishna87.sievr.core.mf.MfHolding>,
+    market: io.github.akrishna87.sievr.core.model.Market,
+    schemes: Map<Int, io.github.akrishna87.sievr.core.mf.MfScheme>,
+    side: Modifier,
+) {
+    val ty = MaterialTheme.typography
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var result by remember { mutableStateOf<PortfolioRisk.Result?>(null) }
+    var nifty by remember { mutableStateOf<NavHistory.Risk?>(null) }
+    var note by remember { mutableStateOf("Working it out…") }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(holdings, funds, market, attempt) {
+        note = "Working it out…"
+        result = null
+        try {
+            val end = java.time.LocalDate.parse(market.snapshot.asOf)
+            val weeks = market.snapshot.weeklyDates.map { java.time.LocalDate.ofEpochDay(it.toLong()) }
+            val shares = holdings.groupBy { it.symbol }.map { (symbol, lots) ->
+                val s = market[symbol]
+                val price = s?.get("price") ?: (lots.first().averageCost)
+                PortfolioRisk.Holding(symbol, price * lots.sumOf { it.quantity },
+                    s?.let { PortfolioRisk.monthEnds(weeks, it.data.w, end) })
+            }
+            val mutual = funds.groupBy { it.code }.map { (code, lots) ->
+                val s = schemes[code]
+                val h = FundInfo.history(code)
+                PortfolioRisk.Holding(s?.name ?: lots.first().name, s?.let { it.nav * lots.sumOf { l -> l.units } } ?: lots.sumOf { it.invested },
+                    PortfolioRisk.monthEnds(h.dates, h.navs, end))
+            }
+            result = PortfolioRisk.of(shares + mutual)
+            nifty = market.snapshot.indices.firstOrNull { it.name == "NIFTY 50" }
+                ?.let { PortfolioRisk.monthEnds(weeks, it.w, end) }
+                ?.let { p -> NavHistory.riskOf(p.zipWithNext { a, b -> b / a - 1 }) }
+            if (result == null) note = "Needs holdings with three years of prices."
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            note = "Couldn't load your funds' past NAVs. Tap to retry."
+        }
+    }
+    SectionHeader("Risk and reward (3 years)")
+    val r = result
+    Column(side) {
+        if (r == null) Text(note, Modifier.clickable { attempt++ }, style = ty.bodySmall, color = muted)
+        else {
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sharpe ratio", style = ty.labelMedium, color = muted)
+                    Text(Fmt.number(r.risk.sharpe, 2), style = ty.headlineSmall)
+                    Text("Yearly swing ${Fmt.percent(r.risk.deviation)}", style = ty.bodySmall, color = muted)
+                }
+                nifty?.let { n ->
+                    Column(Modifier.weight(1f)) {
+                        Text("Nifty 50", style = ty.labelMedium, color = muted)
+                        Text(Fmt.number(n.sharpe, 2), style = ty.headlineSmall)
+                        Text("Yearly swing ${Fmt.percent(n.deviation)}", style = ty.bodySmall, color = muted)
+                    }
+                }
+            }
+            if (r.leftOut.isNotEmpty()) Text("Based on ${Fmt.percent(r.covered, decimals = 0)} of your value. Too new to count: " +
+                r.leftOut.joinToString(", "), Modifier.padding(top = 4.dp), style = ty.bodySmall, color = muted)
+            Text("How today's mix would have moved over three years, not your own returns: it ignores when you bought. " +
+                "Higher Sharpe means more return above ${Fmt.percent(NavHistory.RISK_FREE)} for the ups and downs. Nifty 50 is " +
+                "without dividends, which flatters you a little.", Modifier.padding(top = 4.dp), style = ty.labelSmall, color = muted)
         }
     }
 }
