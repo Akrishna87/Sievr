@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Downloads the evening market data file. Nothing is uploaded: screens, watchlists and
-         portfolios stay on the phone. -->
+    <!-- Downloads the evening market data, and looks up single funds by their public code. Screens, watchlists
+         and portfolios are saved on the phone; Android backup can copy them to the user's own Google account. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

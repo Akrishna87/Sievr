@@ -179,7 +179,7 @@ fun PortfolioScreen() {
                     Column {
                         EmptyState("Track your shares and ETFs", "Import your demat statement (NSDL or CDSL CAS PDF) to bring in every share at once, " +
                             "or import your broker's holdings report (Excel or CSV, e.g. Groww's Stocks_Holdings file), or add shares by hand. Sievr shows your gains, sector mix, weighted P/E and ROE, " +
-                            "expected dividends and red flags. Everything stays on this phone.")
+                            "expected dividends and red flags. Your statement is read on this phone and never uploaded.")
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                             androidx.compose.material3.Button(onClick = launchImport, Modifier.weight(1f)) { Text("Import statement") }
                             androidx.compose.material3.OutlinedButton(onClick = startAdd, Modifier.weight(1f)) { Text("Add stock") }
