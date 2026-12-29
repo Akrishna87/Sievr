@@ -360,18 +360,8 @@ fun SettingsScreen() {
                 "${user.priceAlerts.size} alerts, saved on this phone. If Android backup is on, your phone also keeps a copy in your own Google account.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             BackupButtons()
-            PrivacyPolicyLink()
         }
     }
-}
-
-/** The policy lives in the repository, so publishing or correcting it doesn't need a new version of the app. */
-private const val PRIVACY_POLICY = "https://github.com/Akrishna87/Sievr/blob/main/PRIVACY.md"
-
-@Composable
-private fun PrivacyPolicyLink() {
-    val open = androidx.compose.ui.platform.LocalUriHandler.current
-    TextButton(onClick = { runCatching { open.openUri(PRIVACY_POLICY) } }) { Text("Privacy policy") }
 }
 
 // ------------------------------------------------------------------ about
@@ -398,7 +388,6 @@ fun AboutScreen() {
                     "about a fund by its public code. They don't get your units, amounts or name, but like any website they can see your internet address.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            PrivacyPolicyLink()
             Spacer(Modifier.height(16.dp))
             Text("Data", style = MaterialTheme.typography.titleSmall)
             Text(
