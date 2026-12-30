@@ -1,6 +1,8 @@
 import csv
 import datetime as dt
 import io
+import sys
+import types
 
 import pandas as pd
 
@@ -66,3 +68,18 @@ def test_session_coverage():
     have = pd.DataFrame({"Close": [1.0]}, index=pd.to_datetime(["2026-12-24"]))
     behind = pd.DataFrame({"Close": [1.0]}, index=pd.to_datetime(["2026-12-23"]))
     assert b.session_coverage({"A": have, "B": behind, "C": behind, "D": behind}, day) == 0.25
+
+
+def test_day_without_a_close_from_yahoo_is_filled_from_the_exchange(monkeypatch):
+    idx = pd.to_datetime(["2026-12-23", "2026-12-24"])
+    nan = float("nan")
+    sent = pd.DataFrame({"Open": [2, nan], "High": [2, nan], "Low": [2, nan], "Close": [2.0, nan],
+                         "Volume": [20, 0], "Dividends": [0, 0]}, index=idx)
+    yahoo = types.SimpleNamespace(download=lambda *_a, **_k: pd.concat({"A.NS": sent}, axis=1))
+    monkeypatch.setitem(sys.modules, "yfinance", yahoo)
+    monkeypatch.setattr(b.time, "sleep", lambda _s: None)
+    frames = b.fetch_prices(["A.NS"])
+    day = dt.date(2026, 12, 24)
+    assert b.session_coverage(frames, day) == 0
+    assert b.fill_session(frames, {"A.NS": (5.0, 6.0, 4.0, 5.5, 100.0)}, day) == 1
+    assert frames["A.NS"]["Close"].tolist() == [2.0, 5.5]

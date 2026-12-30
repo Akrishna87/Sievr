@@ -519,8 +519,12 @@ def fetch_prices(tickers: list[str], period: str = "7y", batch: int = 150) -> di
             except KeyError:
                 continue
             prices_only = [c for c in ["Open", "High", "Low", "Close", "Volume"] if c in sub]
-            sub = sub.dropna(subset=prices_only, how="all")
-            if len(sub) and "Close" in sub:
+            if "Close" not in sub:
+                continue
+            # Until Yahoo has a day's close it may send that day with the price blank. That day is still missing:
+            # keeping the row would stop fill_session from using the exchange's own closing price.
+            sub = sub.dropna(subset=["Close"])
+            if len(sub):
                 out[t] = sub[prices_only + (["Dividends"] if "Dividends" in sub else [])].copy()
         log.info("prices %d/%d", min(i + batch, len(tickers)), len(tickers))
         time.sleep(1)
@@ -591,7 +595,9 @@ INFO_FIELDS = {
     "freeCashflow": ("fcf", 1 / CRORE), "operatingCashflow": ("ocf", 1 / CRORE),
     "sharesOutstanding": ("shares", 1 / CRORE),
 }
-MONEY_KEYS = {"mcap", "revenue", "netIncome", "ebitda", "ev", "debt", "cash", "fcf", "ocf", "eps", "bookValue", "targetPrice"}
+# Reported in the company's financial currency (USD for Infosys). Market cap, enterprise value, EPS, book value and
+# target price are not here: Yahoo gives those in the currency the share trades in.
+FINANCIAL_CURRENCY_KEYS = {"revenue", "netIncome", "ebitda", "debt", "cash", "fcf", "ocf"}
 
 STATEMENT_ROWS = {
     "revenue": ["Total Revenue", "Operating Revenue"],
@@ -626,7 +632,7 @@ def info_fields(info: dict, fx: float) -> dict[str, float]:
         if v is None:
             continue
         value = v * mult
-        if name in MONEY_KEYS and name not in ("mcap", "ev", "targetPrice"):
+        if name in FINANCIAL_CURRENCY_KEYS:
             value *= fx
         out[name] = round(value, 4)
     price = r2(info.get("currentPrice") or info.get("regularMarketPrice"), 4)
@@ -669,6 +675,21 @@ def statements(frames: Iterable[pd.DataFrame], fx: float) -> list[dict]:
     return recs[-5:]
 
 
+def statement_fx(income: pd.DataFrame | None, total_revenue: Any, fx: float) -> float:
+    """
+    The rate for the annual statements. Yahoo names one financial currency, but for some companies (HCLTech) it
+    already gives the statements in INR: then the latest year's revenue is about `fx` times the reported total.
+    """
+    total = r2(total_revenue)
+    if fx == 1.0 or not total or total <= 0 or income is None or "Total Revenue" not in income.index:
+        return fx
+    yearly = income.loc["Total Revenue"].dropna().sort_index()
+    if yearly.empty or yearly.iloc[-1] <= 0:
+        return fx
+    ratio = float(yearly.iloc[-1]) / total
+    return 1.0 if abs(math.log(ratio / fx)) < abs(math.log(ratio)) else fx
+
+
 _fx_cache: dict[str, float] = {}
 
 
@@ -703,7 +724,8 @@ def fetch_fundamentals(ticker: str) -> dict | None:
         return None
     fx = to_inr(info.get("financialCurrency"))
     if math.isnan(fx):
-        fx = 1.0
+        # Saving dollars as rupees would be about 90 times out; keep what's cached and try again next run.
+        raise NoCompanyData(f"no {info.get('financialCurrency')} to INR rate for {ticker}")
     fields = info_fields(info, fx)
     if not any(k in fields for k in CORE_FIELDS):
         # Never cache this: it would overwrite the good figures from an earlier night.
@@ -716,7 +738,8 @@ def fetch_fundamentals(ticker: str) -> dict | None:
         "fetched": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
     }
     try:
-        rec["fin"] = statements([t.income_stmt, t.balance_sheet, t.cashflow], fx)
+        income = t.income_stmt
+        rec["fin"] = statements([income, t.balance_sheet, t.cashflow], statement_fx(income, info.get("totalRevenue"), fx))
     except Exception as e:  # noqa: BLE001
         log.debug("statements %s: %s", ticker, e)
         rec["fin"] = []
@@ -726,9 +749,16 @@ def fetch_fundamentals(ticker: str) -> dict | None:
 REFUSALS_BEFORE_STOPPING = 25
 
 
+def per_share_mismatch(f: dict) -> bool:
+    """True if P/E x EPS is nowhere near the share price (market cap / shares), as when EPS was wrongly converted."""
+    if not all((f.get(k) or 0) > 0 for k in ("pe", "eps", "mcap", "shares")):
+        return False
+    return not 0.2 < f["pe"] * f["eps"] / (f["mcap"] / f["shares"]) < 5
+
+
 def refresh_priority(entry: dict | None) -> tuple[int, str]:
-    """Sort key: never fetched or empty (wiped by an earlier refusal) first, then by when last fetched or tried."""
-    if not entry or not entry.get("f"):
+    """Sort key: never fetched, empty (wiped by an earlier refusal) or wrong first, then by when last fetched or tried."""
+    if not entry or not entry.get("f") or per_share_mismatch(entry["f"]):
         return 0, entry.get("tried", "") if entry else ""
     return 1, max(entry.get("fetched", ""), entry.get("tried", ""))
 
