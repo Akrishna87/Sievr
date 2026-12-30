@@ -8,6 +8,8 @@ import java.net.URL
 /** Plain HTTPS GET that follows GitHub's release redirects (to a different host). */
 object Http {
     fun get(url: String, redirects: Int = 5): ByteArray {
+        // A redirect must not drop to an unencrypted connection.
+        if (!url.startsWith("https://", ignoreCase = true)) throw IOException("Not a secure address: $url")
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 20_000
         conn.readTimeout = 60_000

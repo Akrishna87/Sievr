@@ -98,6 +98,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // Reads mutual fund statements (CAS PDFs, password-protected) on the phone.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // It asks for Bouncy Castle 1.72, which has known vulnerabilities, so use a patched one.
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
 
     testImplementation("junit:junit:4.13.2")
 }

@@ -3,6 +3,7 @@ package io.github.akrishna87.sievr
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,7 +17,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        pendingSymbol.value = intent?.getStringExtra(EXTRA_SYMBOL)
+        // Only on a fresh start: after a rotation the notification's stock has already been opened.
+        if (savedInstanceState == null) pendingSymbol.value = intent?.getStringExtra(EXTRA_SYMBOL)
         setContent { SievrRoot(pendingSymbol) }
     }
 
@@ -24,7 +26,9 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (AppLock.needed(this)) startActivity(Intent(this, LockActivity::class.java))
         // The recent-apps preview shouldn't show the portfolio when the lock is on.
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!SievrApp.instance.user.data.value.appLock)
+        val locked = SievrApp.instance.user.data.value.appLock
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!locked)
+        else window.setFlags(if (locked) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     override fun onNewIntent(intent: Intent) {

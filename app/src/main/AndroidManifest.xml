@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Downloads the evening market data file. Nothing is uploaded: screens, watchlists and
          portfolios stay on the phone. -->
@@ -8,6 +9,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The optional app lock: the phone's own fingerprint or PIN check. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- WorkManager adds this for long-running jobs in a foreground service, which Sievr doesn't use. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
     <!-- Lets voice search find the phone's speech recogniser (Android 11+ package visibility). -->
     <queries>
@@ -26,6 +30,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:largeHeap="true"
+        android:usesCleartextTraffic="false"
         android:theme="@style/Theme.Sievr">
 
         <activity
