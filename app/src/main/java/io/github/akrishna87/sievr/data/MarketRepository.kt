@@ -19,8 +19,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 sealed interface MarketState {
     data object Loading : MarketState
@@ -53,12 +51,16 @@ class MarketRepository(private val context: Context) {
 
     val market: Market? get() = (state.value as? MarketState.Ready)?.market
 
-    val lastChecked: Long get() = prefs.getLong("checkedAt", 0)
-
     /** Loads what's on disk, then looks for newer data. */
     suspend fun start() {
         if (market == null && file.exists()) {
-            runCatching { load() }.onFailure { file.delete() }
+            try {
+                load()
+            } catch (e: CancellationException) {
+                throw e // the app was closed or put away mid-load; the saved data is fine
+            } catch (_: Exception) {
+                file.delete()
+            }
         }
         refresh(force = false)
     }
@@ -75,9 +77,8 @@ class MarketRepository(private val context: Context) {
             // Release assets are replaced in place, so bypass any cached redirect or asset response.
             val cacheBust = "?refresh=${System.currentTimeMillis()}"
             val meta = withContext(Dispatchers.IO) {
-                SnapshotIO.json.decodeFromString(Meta.serializer(), String(fetch(BuildConfig.DATA_URL + "meta.json" + cacheBust)))
+                SnapshotIO.json.decodeFromString(Meta.serializer(), String(Http.get(BuildConfig.DATA_URL + "meta.json" + cacheBust)))
             }
-            prefs.edit().putLong("checkedAt", System.currentTimeMillis()).apply()
             val have = prefs.getString("generatedAt", null)
             val verified = prefs.getString("verifiedGeneratedAt", null)
             if (!force && have == meta.generatedAt && verified == meta.generatedAt && file.exists()) {
@@ -87,7 +88,7 @@ class MarketRepository(private val context: Context) {
             }
             withContext(Dispatchers.IO) {
                 val tmp = File(context.filesDir, "snapshot.download")
-                tmp.writeBytes(fetch(BuildConfig.DATA_URL + "snapshot.json.gz" + cacheBust))
+                tmp.writeBytes(Http.get(BuildConfig.DATA_URL + "snapshot.json.gz" + cacheBust))
                 // Parse and verify it before replacing the good copy or recording its version.
                 val downloaded = tmp.inputStream().use { SnapshotIO.read(it) }
                 if (downloaded.generatedAt != meta.generatedAt || downloaded.asOf != meta.asOf) {
@@ -137,6 +138,4 @@ class MarketRepository(private val context: Context) {
             MarketState.Loading -> MarketState.Loading
         }
     }
-
-    private fun fetch(url: String): ByteArray = Http.get(url)
 }

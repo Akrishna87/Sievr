@@ -37,6 +37,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -127,7 +128,6 @@ fun MutualFundsTab(view: String, members: List<Member>, target: String, groupNam
         if (isPdf(context, uri)) { pdf = uri; passwordError = null } else importSpreadsheet(uri)
     }
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) onPicked(uri) }
-    val importer = pdfPicker
 
     val data = mf.data
     if (data == null) {
@@ -240,9 +240,12 @@ fun MutualFundsTab(view: String, members: List<Member>, target: String, groupNam
             fundQueue = list.drop(1)
         })
     editing?.let { (scheme, holding) ->
-        FundDialog(scheme, holding, holding?.owner ?: target, step = fundQueue.size.takeIf { it > 0 }?.let { "$it more after this" }) {
-            editing = null
-            fundQueue.firstOrNull()?.let { open(it); fundQueue = fundQueue.drop(1) }
+        // A fresh form for each fund, not one still holding the last fund's units and amount.
+        key(scheme?.code ?: holding?.code) {
+            FundDialog(scheme, holding, holding?.owner ?: target, step = fundQueue.size.takeIf { it > 0 }?.let { "$it more after this" }) {
+                editing = null
+                fundQueue.firstOrNull()?.let { open(it); fundQueue = fundQueue.drop(1) }
+            }
         }
     }
     importMessage?.let {

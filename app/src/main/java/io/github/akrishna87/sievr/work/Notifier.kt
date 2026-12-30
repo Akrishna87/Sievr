@@ -22,7 +22,6 @@ object Notifier {
     const val SIPS = "sips"
 
     fun createChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(SCREENS, "Screen alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Stocks entering or leaving your saved screens"

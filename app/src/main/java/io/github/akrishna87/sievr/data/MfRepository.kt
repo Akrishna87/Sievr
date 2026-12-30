@@ -39,7 +39,15 @@ class MfRepository(private val context: Context) {
 
     /** Loads the saved NAVs, then downloads new ones if the saved copy is a few hours old. */
     suspend fun start() {
-        if (_state.value.data == null && file.exists()) runCatching { load() }.onFailure { file.delete() }
+        if (_state.value.data == null && file.exists()) {
+            try {
+                load()
+            } catch (e: CancellationException) {
+                throw e // the app was closed or put away mid-load; the saved NAVs are fine
+            } catch (_: Exception) {
+                file.delete()
+            }
+        }
         if (System.currentTimeMillis() - prefs.getLong("checkedAt", 0) > 3 * 3600_000L || _state.value.data == null) refresh()
     }
 

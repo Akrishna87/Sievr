@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,9 +91,9 @@ fun ScreenEditor() {
     val nav = LocalNav.current
     val store = SievrApp.instance.user
     val initial = remember { ScreenDraft.screen ?: Screen("my-" + UUID.randomUUID(), "New screen") }
-    var saved by remember { mutableStateOf(ScreenDraft.saved) }
     var screen by remember { mutableStateOf(initial) }
-    var savedVersion by remember { mutableStateOf(if (ScreenDraft.saved) initial else null) }
+    var savedVersion by remember { mutableStateOf(ScreenDraft.savedVersion) }
+    val saved = savedVersion != null
     var menu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -100,6 +101,11 @@ fun ScreenEditor() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val dirty = savedVersion != screen
+    // Opening a stock or a backtest closes this page; the draft brings the edits back.
+    LaunchedEffect(screen, savedVersion) {
+        ScreenDraft.screen = screen
+        ScreenDraft.savedVersion = savedVersion
+    }
 
     fun save(named: String? = null) {
         // Presets and new screens become the user's own copy with a fresh id.
@@ -110,7 +116,6 @@ fun ScreenEditor() {
         SievrApp.instance.market.market?.let { m ->
             if (toSave.alerts) store.setMatches(toSave.id, ScreenEngine.run(toSave, m.stocks).map { it.symbol }.toSet())
         }
-        saved = true
         savedVersion = toSave
         scope.launch { snackbar.showSnackbar("Saved to My screens") }
     }
@@ -141,7 +146,7 @@ fun ScreenEditor() {
                         DropdownMenuItem({ Text("Save as a copy") }, onClick = {
                             menu = false
                             screen = screen.copy(id = "my-" + UUID.randomUUID(), name = screen.name + " (copy)")
-                            saved = false
+                            savedVersion = null
                             naming = true
                         })
                         DropdownMenuItem({ Text("Formula help") }, onClick = { menu = false; nav.go(Routes.FORMULA_HELP) })

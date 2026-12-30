@@ -95,7 +95,7 @@ fun StockScreen(symbol: String) {
             actions = {
                 IconButton(onClick = { nav.compare(listOf(symbol)) }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, "Compare") }
                 IconButton(onClick = { alertDialog = true }) { Icon(Icons.Default.AddAlert, "Price alert") }
-                IconButton(onClick = { store.toggleWatch(symbol) }) {
+                IconButton(onClick = { if (watched) store.unwatch(symbol) else store.toggleWatch(symbol) }) {
                     Icon(if (watched) Icons.Default.Star else Icons.Default.StarBorder, if (watched) "Remove from watchlist" else "Add to watchlist",
                         tint = if (watched) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurface)
                 }
@@ -288,9 +288,9 @@ private fun ValuationTab(stock: Stock) {
     var g2 by remember(stock.symbol) { mutableFloatStateOf((defaultGrowth / 2).toFloat()) }
     var terminal by remember(stock.symbol) { mutableFloatStateOf(4f) }
     var discount by remember(stock.symbol) { mutableFloatStateOf(12f) }
-    var base by remember(stock.symbol) { mutableStateOf(if (baseFcf > 0) "%.0f".format(baseFcf) else "") }
+    var base by remember(stock.symbol) { mutableStateOf(if (baseFcf > 0) Fmt.input(baseFcf, 0) else "") }
 
-    val baseValue = base.toDoubleOrNull()
+    val baseValue = base.replace(",", "").toDoubleOrNull()
     val dcf = if (baseValue != null && shares != null) Valuation.dcf(
         Valuation.DcfInputs(baseValue, g1.toDouble(), g2.toDouble(), terminal.toDouble(), discount.toDouble(), stock["netCash"] ?: 0.0, shares),
     ) else null
@@ -573,7 +573,8 @@ private fun AlertDialogFor(stock: Stock, onDismiss: () -> Unit) {
     val store = SievrApp.instance.user
     var condition by remember { mutableStateOf(PriceCondition.ABOVE) }
     val price = stock["price"] ?: 0.0
-    var value by remember { mutableStateOf("%.0f".format(price * 1.05)) }
+    var value by remember { mutableStateOf(Fmt.input(price * 1.05, 2)) }
+    val number = value.replace(",", "").toDoubleOrNull()
     val needsValue = condition !in setOf(PriceCondition.NEW_52W_HIGH, PriceCondition.NEW_52W_LOW)
     val labels = mapOf(
         PriceCondition.ABOVE to "Price above", PriceCondition.BELOW to "Price below",
@@ -591,8 +592,8 @@ private fun AlertDialogFor(stock: Stock, onDismiss: () -> Unit) {
                         FilterChip(condition == c, {
                             condition = c
                             value = when (c) {
-                                PriceCondition.ABOVE -> "%.0f".format(price * 1.05)
-                                PriceCondition.BELOW -> "%.0f".format(price * 0.95)
+                                PriceCondition.ABOVE -> Fmt.input(price * 1.05, 2)
+                                PriceCondition.BELOW -> Fmt.input(price * 0.95, 2)
                                 PriceCondition.MOVE_UP_PERCENT, PriceCondition.MOVE_DOWN_PERCENT -> "5"
                                 PriceCondition.RSI_BELOW -> "30"
                                 PriceCondition.RSI_ABOVE -> "70"
@@ -607,8 +608,8 @@ private fun AlertDialogFor(stock: Stock, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = !needsValue || value.toDoubleOrNull() != null, onClick = {
-                store.addAlert(PriceAlert(UUID.randomUUID().toString(), stock.symbol, condition, value.toDoubleOrNull() ?: 0.0))
+            TextButton(enabled = !needsValue || number != null, onClick = {
+                store.addAlert(PriceAlert(UUID.randomUUID().toString(), stock.symbol, condition, number ?: 0.0))
                 onDismiss()
             }) { Text("Create alert") }
         },

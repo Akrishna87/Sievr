@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -193,7 +194,7 @@ private val lineColors = listOf(Color(0xFF0F766E), Color(0xFFF59E0B), Color(0xFF
 @Composable
 fun CompareScreen(initial: List<String>) {
     val nav = LocalNav.current
-    var symbols by remember { mutableStateOf(initial.take(4)) }
+    var symbols by rememberSaveable { mutableStateOf(initial.take(4)) }
     var adding by remember { mutableStateOf(false) }
     val user by SievrApp.instance.user.data.collectAsStateWithLifecycle()
     BackScaffold("Compare") { modifier ->

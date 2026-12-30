@@ -116,16 +116,22 @@ class UserStore(context: Context) {
     private val _data = MutableStateFlow(read())
     val data: StateFlow<UserData> = _data.asStateFlow()
 
-    private fun read(): UserData =
-        runCatching { json.decodeFromString(UserData.serializer(), file.readText()) }.getOrDefault(UserData())
+    private fun read(): UserData {
+        if (!file.exists()) return UserData()
+        return runCatching { json.decodeFromString(UserData.serializer(), file.readText()) }.getOrElse {
+            // The next change overwrites user.json, so keep a copy of what couldn't be read.
+            runCatching { file.copyTo(File(file.parentFile, "user.json.bad"), overwrite = true) }
+            UserData()
+        }
+    }
 
     fun update(change: (UserData) -> UserData) {
         _data.update(change)
-        val snapshot = _data.value
         scope.launch {
             writeLock.withLock {
+                // Read the data here, under the lock, so an older change can't be written after a newer one.
                 val tmp = File(file.parentFile, "user.json.tmp")
-                tmp.writeText(json.encodeToString(UserData.serializer(), snapshot))
+                tmp.writeText(json.encodeToString(UserData.serializer(), _data.value))
                 if (!tmp.renameTo(file)) { tmp.copyTo(file, true); tmp.delete() }
             }
         }
@@ -158,7 +164,8 @@ class UserStore(context: Context) {
 
     // ---- watchlists
 
-    fun isWatched(symbol: String) = data.value.watchlists.any { symbol in it.symbols }
+    /** Takes a stock off every watchlist. */
+    fun unwatch(symbol: String) = update { d -> d.copy(watchlists = d.watchlists.map { it.copy(symbols = it.symbols - symbol) }) }
 
     fun toggleWatch(symbol: String, listId: String = data.value.watchlists.first().id) = update { d ->
         d.copy(watchlists = d.watchlists.map { w ->

@@ -31,8 +31,8 @@ object Routes {
 /** The screen being edited or backtested; passed in memory because it can be large. */
 object ScreenDraft {
     var screen: Screen? = null
-    /** True when the draft is a saved screen being edited rather than a preset or a new one. */
-    var saved: Boolean = false
+    /** The draft as last saved to My screens; null for a preset or a new screen. */
+    var savedVersion: Screen? = null
 }
 
 class Navigator(private val nav: NavHostController) {
@@ -41,7 +41,7 @@ class Navigator(private val nav: NavHostController) {
     fun fund(code: Int) = nav.navigate("fund/$code")
     fun screen(screen: Screen, saved: Boolean) {
         ScreenDraft.screen = screen
-        ScreenDraft.saved = saved
+        ScreenDraft.savedVersion = screen.takeIf { saved }
         nav.navigate(Routes.SCREEN)
     }
     fun backtest(screen: Screen) {

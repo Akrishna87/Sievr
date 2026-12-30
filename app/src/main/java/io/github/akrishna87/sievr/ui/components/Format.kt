@@ -51,6 +51,10 @@ object Fmt {
         else -> String.format(Locale.US, "%.${decimals}f", x)
     }
 
+    /** Text to put in an input box: plain digits with no grouping, so it reads back as the same number. */
+    fun input(x: Double, decimals: Int = 4): String =
+        x.toBigDecimal().setScale(decimals, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
     fun volume(x: Double?): String = when {
         x == null -> "—"
         x >= 1e7 -> String.format(Locale.US, "%.2f Cr", x / 1e7)

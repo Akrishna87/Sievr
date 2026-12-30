@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -139,7 +140,6 @@ fun PortfolioScreen() {
         if (isPdf(context, uri)) { pdf = uri; passwordError = null } else importSpreadsheet(uri)
     }
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) onPicked(uri) }
-    val importer = pdfPicker
     val launchImport = { withOwner { pdfPicker.launch("*/*") } }
     val startAdd = { withOwner { picking = true } }
 
@@ -196,10 +196,13 @@ fun PortfolioScreen() {
                         stockQueue = list.drop(1).map { it.symbol }
                     })
                 editing?.let { (sym, existing) ->
-                    HoldingDialog(sym, existing, market[sym], existing?.owner ?: target,
-                        step = stockQueue.size.takeIf { it > 0 }?.let { "$it more after this" }) {
-                        editing = null
-                        stockQueue.firstOrNull()?.let { open(it); stockQueue = stockQueue.drop(1) }
+                    // A fresh form for each stock, not one still holding the last stock's quantity and price.
+                    key(sym) {
+                        HoldingDialog(sym, existing, market[sym], existing?.owner ?: target,
+                            step = stockQueue.size.takeIf { it > 0 }?.let { "$it more after this" }) {
+                            editing = null
+                            stockQueue.firstOrNull()?.let { open(it); stockQueue = stockQueue.drop(1) }
+                        }
                     }
                 }
             }
@@ -325,8 +328,8 @@ private fun PortfolioBody(raw: List<Holding>, market: Market, family: Boolean, m
 @Composable
 private fun HoldingDialog(symbol: String, existing: Holding?, stock: Stock?, owner: String, step: String? = null, onDismiss: () -> Unit) {
     val store = SievrApp.instance.user
-    var qty by remember { mutableStateOf(existing?.quantity?.let { Fmt.number(it, 0) } ?: "") }
-    var avg by remember { mutableStateOf(existing?.averageCost?.let { "%.2f".format(it) } ?: stock?.get("price")?.let { "%.2f".format(it) } ?: "") }
+    var qty by remember { mutableStateOf(existing?.quantity?.let { Fmt.input(it) } ?: "") }
+    var avg by remember { mutableStateOf((existing?.averageCost ?: stock?.get("price"))?.let { Fmt.input(it) } ?: "") }
     var bought by remember { mutableStateOf(UserDate.show(existing?.since)) }
     val q = qty.replace(",", "").toDoubleOrNull()
     val a = avg.replace(",", "").toDoubleOrNull()
