@@ -180,7 +180,7 @@ object MutualFunds {
         val byCode = schemes.associateBy { it.code }
         val byIsin = schemes.flatMap { s -> s.isin.map { it to s } }.toMap()
         val byName = schemes.groupBy { normalize(it.name) }
-        val out = mutableListOf<MfHolding>()
+        val out = LinkedHashMap<Int, MfHolding>()
         val unmatched = mutableListOf<String>()
         for (line in lines.drop(headerIndex + 1)) {
             val cells = PortfolioAnalyzer.splitCsv(line)
@@ -198,9 +198,11 @@ object MutualFunds {
                 continue
             }
             val invested = num(investedCol) ?: scheme.nav * units
-            out += MfHolding(scheme.code, units, invested, scheme.name)
+            // The same scheme in two folios is one holding.
+            val prev = out[scheme.code]
+            out[scheme.code] = MfHolding(scheme.code, units + (prev?.units ?: 0.0), invested + (prev?.invested ?: 0.0), scheme.name)
         }
-        return Import(out, unmatched)
+        return Import(out.values.toList(), unmatched)
     }
 
     private fun normalize(name: String) = name.lowercase().replace(Regex("[^a-z0-9]"), "")

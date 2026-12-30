@@ -179,7 +179,11 @@ object PortfolioAnalyzer {
                 unmatched += cell(name).ifBlank { cell(sym).ifBlank { cell(isin) } }
                 continue
             }
-            val a = num(avg) ?: num(buyValue)?.let { it / q } ?: continue
+            val a = num(avg) ?: num(buyValue)?.let { it / q }
+            if (a == null) {
+                unmatched += "$symbol (no buy price)"
+                continue
+            }
             val prev = out[symbol]
             out[symbol] = if (prev == null) Holding(symbol, q, a)
             else Holding(symbol, prev.quantity + q, (prev.quantity * prev.averageCost + q * a) / (prev.quantity + q))

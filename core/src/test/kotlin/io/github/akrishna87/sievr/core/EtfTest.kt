@@ -1,10 +1,13 @@
 package io.github.akrishna87.sievr.core
 
+import io.github.akrishna87.sievr.core.backtest.Backtester
 import io.github.akrishna87.sievr.core.metrics.Enricher
 import io.github.akrishna87.sievr.core.mf.CasParser
 import io.github.akrishna87.sievr.core.mf.MfScheme
 import io.github.akrishna87.sievr.core.model.StockData
 import io.github.akrishna87.sievr.core.portfolio.ShareStatement
+import io.github.akrishna87.sievr.core.screen.MetricFilter
+import io.github.akrishna87.sievr.core.screen.Op
 import io.github.akrishna87.sievr.core.screen.Screen
 import io.github.akrishna87.sievr.core.screen.ScreenEngine
 import kotlin.test.Test
@@ -36,6 +39,14 @@ class EtfTest {
         assertEquals(40.0, bySym.getValue("NIFTYBEES").quantity, 1e-9)
         assertEquals(280.50, bySym.getValue("NIFTYBEES").averageCost, 1e-6)
         assertTrue(r.unmatched.isEmpty(), "the mutual fund folio is not an unmatched share: ${r.unmatched}")
+    }
+
+    @Test fun backtestsHoldCompaniesOnly() {
+        val etfOnly = Enricher.enrich(TestData.snapshot().let { s ->
+            s.copy(stocks = s.stocks.map { it.copy(type = "ETF", fin = emptyList()) })
+        })
+        val screen = Screen("m", "Rising", filters = listOf(MetricFilter("ret6m", Op.GT, 0.0)), sortBy = "ret1y")
+        assertTrue(Backtester.run(screen, etfOnly)!!.rebalances.all { it.holdings.isEmpty() })
     }
 
     @Test fun fundImportLeavesEtfsForStocks() {

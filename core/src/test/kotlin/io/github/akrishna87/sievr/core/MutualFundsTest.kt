@@ -47,6 +47,13 @@ class MutualFundsTest {
         assertEquals(listOf("Some Fund That Closed"), r.unmatched)
     }
 
+    @Test fun sameSchemeInTwoFoliosIsOneHolding() {
+        val csv = "Scheme Name,Units,Invested Value\nHDFC Liquid Fund Direct Growth,2.5,12000\nHDFC Liquid Fund Direct Growth,1.5,8000\n"
+        val h = MutualFunds.parseCsv(csv, schemes).holdings.single()
+        assertEquals(4.0, h.units, 1e-9)
+        assertEquals(20000.0, h.invested, 1e-9)
+    }
+
     @Test fun assetClasses() {
         fun cls(name: String, cat: String) = MfScheme(1, name, "", cat, 10.0, "2026-11-06").assetClass
         assertEquals("Equity", cls("SBI Nifty 50 Index Fund - Direct Plan - Growth", "Other Scheme - Index Funds"))

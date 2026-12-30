@@ -10,7 +10,7 @@ object Csv {
         appendLine((listOf("Symbol", "Name", "Sector", "Industry") + metrics.map { it.label }).joinToString(",") { quote(it) })
         for (s in stocks) {
             val cells = listOf(s.symbol, s.name, s.sector, s.industry) +
-                metrics.map { m -> s[m.id]?.let { v -> if (v == v.toLong().toDouble()) v.toLong().toString() else "%.4f".format(v).trimEnd('0').trimEnd('.') } ?: "" }
+                metrics.map { m -> s[m.id]?.let { v -> if (v == v.toLong().toDouble()) v.toLong().toString() else "%.4f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.') } ?: "" }
             appendLine(cells.joinToString(",") { quote(it) })
         }
     }

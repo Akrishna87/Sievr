@@ -147,7 +147,7 @@ object Backtester {
     private fun select(
         screen: Screen, stocks: List<Stock>, prices: Map<String, List<Double?>>, t: Int, max: Int
     ): List<String> {
-        val candidates = stocks.mapNotNull { stock ->
+        val candidates = stocks.filter { it.isCompany }.mapNotNull { stock ->
             val series = prices[stock.symbol] ?: return@mapNotNull null
             if (series.getOrNull(t) == null) return@mapNotNull null
             val past = pastMetrics(series, t) ?: return@mapNotNull null
