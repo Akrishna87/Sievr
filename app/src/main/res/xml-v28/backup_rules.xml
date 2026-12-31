@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11: back up only the user's own screens, watchlists, portfolio and alerts, and to the cloud only
+     when the phone encrypts the backup end to end (it needs a screen lock). Moving to a new phone always works. -->
+<full-backup-content>
+    <include domain="file" path="user.json" requireFlags="clientSideEncryption" />
+    <include domain="file" path="user.json" requireFlags="deviceToDeviceTransfer" />
+</full-backup-content>

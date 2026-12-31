@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: the user's own file goes to backups and device transfers; market data is re-downloaded. -->
+<!-- Android 12+: the user's own file goes to backups and device transfers; market data is re-downloaded.
+     The cloud backup is made only when the phone encrypts it end to end, which needs a screen lock. -->
 <data-extraction-rules>
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="file" path="user.json" />
     </cloud-backup>
     <device-transfer>

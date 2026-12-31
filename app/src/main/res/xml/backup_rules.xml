@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: back up only the user's own screens, watchlists, portfolio and alerts. -->
+<!-- Android 8 can't encrypt a cloud backup end to end, so nothing is backed up there. Listing only a file that
+     doesn't exist is how to say that: with no include, Android would back up everything. xml-v28 has the real rules. -->
 <full-backup-content>
-    <include domain="file" path="user.json" />
+    <include domain="file" path="nothing-is-backed-up" />
 </full-backup-content>
