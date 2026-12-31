@@ -107,7 +107,7 @@ data class UserData(
 @Serializable
 data class Backup(val app: String, val data: UserData, val version: Int = 1)
 
-/** The user's own data, saved as one JSON file on the phone. Android backup, if on, copies it to the user's Google account. */
+/** The user's own data, saved as one JSON file on the phone. Android backup, if on, saves an encrypted copy to the user's Google account. */
 class UserStore(context: Context) {
     private val file = File(context.filesDir, "user.json")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
