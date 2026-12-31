@@ -193,7 +193,8 @@ fun MutualFundsTab(view: String, members: List<Member>, target: String, groupNam
                 EmptyState(
                     "Track your mutual funds",
                     "Import your mutual fund statement (CAS PDF) to bring in every fund at once, or add funds one by one. Values update " +
-                        "with the latest NAV every business day. Your statement is read on this phone and never uploaded.",
+                        "with the latest NAV every business day. Your statement is read on this phone and never uploaded. " +
+                        "Charts, fund details, overlap, risk figures and SIPs look a fund up online by its public code, without your units or amounts.",
                 )
             }
             item { Actions(onAdd = onAdd, onPdf = onImport, onCsv = onImport, onHowTo = { howTo = true }) }

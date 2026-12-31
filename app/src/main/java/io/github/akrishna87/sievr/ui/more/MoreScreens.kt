@@ -358,7 +358,8 @@ fun SettingsScreen() {
             Spacer(Modifier.height(16.dp))
             Text("Your data", style = MaterialTheme.typography.titleSmall)
             Text("${user.screens.size} screens, ${user.watchlists.sumOf { it.symbols.size }} watched stocks, ${user.holdings.size} holdings and " +
-                "${user.priceAlerts.size} alerts, stored only on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                "${user.priceAlerts.size} alerts, saved on this phone. If Android backup is on, your phone also keeps a copy in your own Google account.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             BackupButtons()
         }
     }
@@ -377,8 +378,16 @@ fun AboutScreen() {
             Spacer(Modifier.height(12.dp))
             Text(
                 "A free stock screener for India. Every ratio, score, screen, backtest and alert is calculated on your phone from one " +
-                    "end-of-day data file, so there is no account, no paywall and no tracking. Your screens, watchlists and portfolio never leave the device.",
+                    "end-of-day data file, so there is no account, no paywall and no tracking.",
                 style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text("Privacy", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Your screens, watchlists and portfolio are saved on this phone and are never sent to Sievr's developer. If Android backup is on, " +
+                    "your phone also saves a copy to your own Google account. For fund charts, details, overlap, risk figures and SIPs, Sievr asks other websites " +
+                    "about a fund by its public code. They don't get your units, amounts or name, but like any website they can see your internet address.",
+                style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(16.dp))
             Text("Data", style = MaterialTheme.typography.titleSmall)
